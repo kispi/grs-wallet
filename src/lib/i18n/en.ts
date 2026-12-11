@@ -57,7 +57,7 @@ export const en = {
 	'onboarding.create': 'Create a new wallet',
 	'onboarding.restore': 'I already have a wallet',
 	'onboarding.mnemonicTitle': 'Your recovery words',
-	'onboarding.mnemonicWarning': 'Write these words on paper and keep them safe. Anyone who has them can take your coins.',
+	'onboarding.mnemonicWarning': 'These 12 words are the only way to get your coins back. Write them on paper and keep them safe. Anyone who sees them can take your coins.',
 	'onboarding.mnemonicNever': 'Never share them or type them into a website or chat.',
 	'onboarding.mnemonicLost': 'If you lose them, nobody can recover your coins, not even us.',
 	'onboarding.mnemonicSaved': 'I wrote them down',
@@ -69,6 +69,21 @@ export const en = {
 	'onboarding.passwordHint': 'At least 10 characters. It locks the wallet on this device.',
 	'onboarding.passwordMismatch': 'The passwords do not match',
 	'onboarding.passwordForgot': 'If you forget it, you will need your recovery words.',
+	'onboarding.tagline': 'Send and receive Groestlcoin. Your keys stay on this device.',
+	'onboarding.createStepWords': 'Step 1 of 3',
+	'onboarding.createStepQuiz': 'Step 2 of 3',
+	'onboarding.createStepPassword': 'Step 3 of 3',
+	'onboarding.quizTitle': 'Check your note',
+	'onboarding.quizWrong': 'This is not the right word',
+	'onboarding.passwordTitle': 'Set a password',
+	'onboarding.creating': 'Creating your wallet. This takes a few seconds.',
+	'onboarding.restoreTitle': 'Restore your wallet',
+	'onboarding.restoreHint': 'Type or paste your recovery words, separated by spaces.',
+	'onboarding.restoreButton': 'Restore wallet',
+	'onboarding.wordCount': '{count} words',
+	'onboarding.replaceTitle': 'Replace the current wallet?',
+	'onboarding.replaceMessage': 'The wallet on this device will be removed. Make sure you have its recovery words.',
+	'onboarding.replaceConfirm': 'Replace it',
 
 	'unlock.title': 'Unlock',
 	'unlock.button': 'Unlock',
@@ -113,6 +128,7 @@ export const en = {
 	'errors.backend.badData': 'The server sent data that does not look right',
 	'errors.backend.rejected': 'The network refused this payment',
 	'errors.storage.unavailable': 'Cannot save on this device. Turn off private browsing and try again.',
+	'errors.wallet.corrupt': "The saved wallet on this device can't be read. You can restore it with your recovery words.",
 	'errors.settings.serverUrl': 'The server address must start with wss://'
 } as const;
 

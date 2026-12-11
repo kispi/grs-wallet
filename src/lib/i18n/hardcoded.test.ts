@@ -7,7 +7,7 @@ const SRC = join(import.meta.dirname, '..', '..');
 /** Literals that may appear as-is: the coin ticker. */
 const ALLOWED = new Set(['GRS']);
 /** Components that draw mnemonic words (wordlist content, not UI copy). */
-const ALLOWED_FILES = [/MnemonicWords\.svelte$/];
+const ALLOWED_FILES = [/MnemonicGrid\.svelte$/];
 /** Attributes whose value is read by people. Matched by exact name, so `data-title` is not one. */
 const COPY_ATTRS = new Set([
 	'placeholder',
