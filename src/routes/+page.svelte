@@ -1,8 +1,11 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { i18n } from '#lib/i18n.svelte.js';
+	import { modal } from '#lib/modal.svelte.js';
+	import { takePayment, type Payment } from '#lib/payLink.js';
 	import { wallet } from '#lib/wallet/wallet.svelte.js';
 	import Home from '#lib/components/Home.svelte';
+	import ModalSend from '#lib/components/modals/ModalSend.svelte';
 	import Create from '#lib/components/onboarding/Create.svelte';
 	import Restore from '#lib/components/onboarding/Restore.svelte';
 	import Welcome from '#lib/components/onboarding/Welcome.svelte';
@@ -11,6 +14,19 @@
 	let screen = $state<'welcome' | 'create' | 'restore'>('welcome');
 	/** Set when the saved wallet cannot be read. */
 	let failure = $state<unknown>(null);
+
+	// Closing by a tap outside would throw away a half-filled payment, so the sheet only closes on purpose.
+	const openSend = (initial?: Payment) =>
+		void modal.show(ModalSend, { initial }, { preventCloseOnClickBackdrop: true });
+
+	// A /pay link waits here until the wallet exists (after onboarding, if need be). It only fills the sheet in.
+	$effect(() => {
+		if (wallet.phase !== 'ready') return;
+		untrack(() => {
+			const payment = takePayment();
+			if (payment) openSend(payment);
+		});
+	});
 
 	onMount(() => {
 		// `init()` loads the settings first, so the stored or browser language is in place before anything shows.
@@ -40,5 +56,5 @@
 		<Welcome oncreate={() => (screen = 'create')} onrestore={() => (screen = 'restore')} />
 	{/if}
 {:else if wallet.phase === 'ready'}
-	<Home />
+	<Home onsend={() => openSend()} />
 {/if}

@@ -73,6 +73,13 @@ export const ko = {
 	'send.sending': '보내는 중…',
 	'send.done': '보냈어요',
 	'send.doneHint': '몇 분 뒤에 확인 완료로 바뀌어요.',
+	'send.scanHint': 'QR 코드를 카메라에 비춰 주세요',
+	'send.change': '바꾸기',
+	'send.feeApprox': '수수료 약 {fee} GRS',
+	'send.advanced': '고급',
+	'send.feeRate': '수수료율 (sat/vB)',
+	'send.preparing': '확인하는 중…',
+	'send.notConnected': '아직 네트워크에 연결되지 않았어요. 잠시만 기다려 주세요.',
 
 	'onboarding.welcome': '나의 GRS 지갑',
 	'onboarding.create': '새 지갑 만들기',

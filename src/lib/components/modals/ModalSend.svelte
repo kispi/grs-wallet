@@ -1,0 +1,370 @@
+<script lang="ts">
+	import { onDestroy, untrack } from 'svelte';
+	import { i18n } from '#lib/i18n.svelte.js';
+	import { parsePaymentText } from '#lib/grs/uri.js';
+	import { modal } from '#lib/modal.svelte.js';
+	import { toast } from '#lib/toast.svelte.js';
+	import type { Payment } from '#lib/payLink.js';
+	import type { Draft } from '#lib/wallet/send.js';
+	import { wallet } from '#lib/wallet/wallet.svelte.js';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Field from '#lib/components/ui/Field.svelte';
+	import Keypad from '#lib/components/ui/Keypad.svelte';
+	import QrScanner from '#lib/components/ui/QrScanner.svelte';
+	import { groupAddress } from './groupAddress.js';
+	import {
+		entryStep,
+		keyFromEvent,
+		keypadPress,
+		sendFailureOutcome,
+		shortAddress,
+		validateSendForm,
+		type SendStep
+	} from './sendForm.js';
+
+	let { initial, close }: { initial?: Payment; close: (value?: unknown) => void } = $props();
+
+	const PREPARE_DELAY_MS = 300;
+	/** How long a bad QR code stays on screen before the camera looks again. */
+	const RESCAN_DELAY_MS = 1500;
+
+	const start = untrack(() => (initial ? entryStep(initial) : null));
+
+	let step = $state<SendStep>(start?.step ?? 'recipient');
+	/** Canonical destination address, set once a payment text has been understood. */
+	let address = $state(untrack(() => initial?.address ?? ''));
+	let amountText = $state(start?.amountText ?? '');
+	let isMax = $state(false);
+	let feeRateText = $state('');
+	let advancedOpen = $state(false);
+	/** Move on to the confirm step as soon as the first draft is ready (the payment came with an amount). */
+	let autoAdvance = $state(start?.autoAdvance ?? false);
+
+	// Recipient step.
+	let typedAddress = $state('');
+	let manualOpen = $state(false);
+	let cameraError = $state('');
+	let recipientError = $state('');
+	let scanKey = $state(0);
+	let rescanTimer: ReturnType<typeof setTimeout> | undefined;
+
+	// Amount step.
+	let draft = $state.raw<Draft | null>(null);
+	let preparing = $state(false);
+	let prepareError = $state('');
+	/** Carried over from the confirm step (e.g. the wallet changed) until the person edits the amount. */
+	let notice = $state('');
+	let prepareRun = 0;
+
+	// Confirm step.
+	let sending = $state(false);
+	let sendError = $state('');
+
+	onDestroy(() => clearTimeout(rescanTimer));
+
+	const form = $derived(validateSendForm({ addressText: address, amountText, isMax, feeRateText }));
+	const connected = $derived(wallet.connection === 'connected');
+	const canNext = $derived(draft !== null && connected && !preparing);
+	/** Zero or empty is just "not typed yet"; only a real but unusable number is an error. */
+	const amountError = $derived(form.errors.amount && /[1-9]/.test(amountText) ? i18n.error(form.errors.amount) : '');
+	const shownAmount = $derived(isMax ? (draft ? i18n.amount(draft.amount) : '…') : amountText || '0');
+	const available = $derived(i18n.amount(wallet.snapshot?.confirmed ?? 0n));
+
+	function accept(text: string): boolean {
+		let parsed: Payment;
+		try {
+			parsed = parsePaymentText(text);
+		} catch (e) {
+			recipientError = i18n.error(e);
+			return false;
+		}
+		recipientError = '';
+		const next = entryStep(parsed);
+		address = parsed.address;
+		amountText = next.amountText;
+		isMax = false;
+		autoAdvance = next.autoAdvance;
+		step = next.step;
+		return true;
+	}
+
+	function onscan(text: string) {
+		if (accept(text)) return;
+		// Let the person read the message, then point the camera again.
+		rescanTimer = setTimeout(() => scanKey++, RESCAN_DELAY_MS);
+	}
+
+	async function paste() {
+		let text: string;
+		try {
+			text = await navigator.clipboard.readText();
+		} catch {
+			toast.error(i18n.t('errors.unknown'));
+			return;
+		}
+		accept(text);
+	}
+
+	// Typing an address moves on by itself once it is complete and valid; errors wait for Enter.
+	$effect(() => {
+		const text = typedAddress.trim();
+		if (!text) return;
+		untrack(() => {
+			try {
+				parsePaymentText(text);
+			} catch {
+				return;
+			}
+			accept(text);
+		});
+	});
+
+	function submitTyped(e: SubmitEvent) {
+		e.preventDefault();
+		accept(typedAddress);
+	}
+
+	function changeRecipient() {
+		draft = null;
+		step = 'recipient';
+	}
+
+	function edited() {
+		autoAdvance = false;
+		notice = '';
+	}
+
+	function press(key: string) {
+		isMax = false;
+		amountText = keypadPress(amountText, key);
+		edited();
+	}
+
+	function toggleMax() {
+		isMax = !isMax;
+		if (isMax) amountText = '';
+		edited();
+	}
+
+	function onKeydown(e: KeyboardEvent) {
+		if (step !== 'amount') return;
+		const t = e.target;
+		if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) return;
+		const key = keyFromEvent(e);
+		if (key === null) return;
+		e.preventDefault();
+		press(key);
+	}
+
+	// Prepare the payment whenever the amount step's inputs settle; the result drives errors, fee and "Next".
+	$effect(() => {
+		if (step !== 'amount') return;
+		const { destination, amount, feeRate, errors } = form;
+		draft = null;
+		prepareError = '';
+		if (errors.address || errors.amount || errors.feeRate || destination === undefined || amount === undefined) {
+			preparing = false;
+			return;
+		}
+		preparing = true;
+		const run = ++prepareRun;
+		const timer = setTimeout(async () => {
+			try {
+				const d = await wallet.prepareSend({ destination, amount, feeRate });
+				if (run !== prepareRun) return;
+				draft = d;
+				if (autoAdvance) {
+					autoAdvance = false;
+					step = 'confirm';
+				}
+			} catch (e) {
+				if (run !== prepareRun) return;
+				prepareError = i18n.error(e);
+				autoAdvance = false;
+			} finally {
+				if (run === prepareRun) preparing = false;
+			}
+		}, PREPARE_DELAY_MS);
+		return () => {
+			clearTimeout(timer);
+			prepareRun++;
+		};
+	});
+
+	const codeOf = (e: unknown): string =>
+		typeof (e as { code?: unknown } | null)?.code === 'string' ? (e as { code: string }).code : '';
+
+	function failureText(e: unknown): string {
+		const detail = (e as { detail?: unknown } | null)?.detail;
+		return codeOf(e) === 'backend.rejected' && typeof detail === 'string' && detail
+			? `${i18n.error(e)}: ${detail}`
+			: i18n.error(e);
+	}
+
+	async function submit() {
+		const current = draft;
+		if (!current || sending) return;
+		sending = true;
+		sendError = '';
+		let message: string | undefined;
+		try {
+			for (;;) {
+				const password = await modal.password({ message });
+				if (password === null) return;
+				try {
+					await wallet.send(current, password);
+					toast.success(i18n.t('send.done'));
+					close();
+					return;
+				} catch (e) {
+					const outcome = sendFailureOutcome(codeOf(e));
+					if (outcome === 'retry-password') {
+						message = i18n.error(e);
+						continue;
+					}
+					if (outcome === 'amount') {
+						notice = i18n.error(e);
+						step = 'amount';
+					} else if (outcome === 'close') {
+						close();
+						void modal.alert(i18n.error(e));
+					} else {
+						sendError = failureText(e);
+					}
+					return;
+				}
+			}
+		} finally {
+			sending = false;
+		}
+	}
+</script>
+
+<svelte:window onkeydown={onKeydown} />
+
+<div class="flex flex-col gap-4">
+	{#if step === 'recipient'}
+		<h2 data-modal-title class="text-2xl font-bold">{i18n.t('send.title')}</h2>
+
+		{#if cameraError}
+			<p class="rounded-2xl bg-line/40 p-4 text-lg text-muted" role="status">{i18n.error(cameraError)}</p>
+		{:else}
+			{#key scanKey}
+				<QrScanner {onscan} onerror={(code) => ((cameraError = code), (manualOpen = true))} />
+			{/key}
+			<p class="text-center text-base text-muted">{i18n.t('send.scanHint')}</p>
+		{/if}
+
+		{#if !manualOpen}
+			<p class="min-h-6 text-base text-danger" role="alert">{recipientError}</p>
+		{/if}
+
+		<Button variant="secondary" onclick={paste}>{i18n.t('common.paste')}</Button>
+
+		{#if manualOpen}
+			<form onsubmit={submitTyped}>
+				<Field
+					label={i18n.t('send.enterAddress')}
+					bind:value={typedAddress}
+					error={recipientError}
+					autocomplete="off"
+					autocapitalize="none"
+					spellcheck={false}
+				/>
+			</form>
+		{:else}
+			<Button variant="ghost" onclick={() => (manualOpen = true)}>{i18n.t('send.enterAddress')}</Button>
+		{/if}
+
+		<Button variant="ghost" onclick={() => close()}>{i18n.t('common.cancel')}</Button>
+	{:else if step === 'amount'}
+		<div class="flex items-center justify-between gap-3">
+			<h2 data-modal-title class="text-2xl font-bold">{i18n.t('send.amount')}</h2>
+			<button
+				type="button"
+				class="-mr-2 flex min-h-12 items-center gap-2 rounded-xl px-2 text-base text-muted active:bg-line/60"
+				onclick={changeRecipient}
+			>
+				<span class="font-mono" data-testid="short-address">{shortAddress(address)}</span>
+				<span class="font-medium text-accent">{i18n.t('send.change')}</span>
+			</button>
+		</div>
+
+		<div class="flex flex-col items-center gap-1 py-2 text-center">
+			<p class="text-5xl font-bold tabular-nums break-all" data-testid="amount">{shownAmount}</p>
+			<p class="text-xl font-medium text-muted">GRS</p>
+			<p class="text-base text-muted" role="status">
+				{#if draft}
+					{i18n.t('send.feeApprox', { fee: i18n.amount(draft.fee) })}
+				{:else if preparing}
+					{i18n.t('send.preparing')}
+				{:else}
+					{i18n.t('send.available', { amount: available })}
+				{/if}
+			</p>
+			<p class="min-h-6 text-base text-danger" role="alert">{amountError || prepareError || notice}</p>
+		</div>
+
+		<Keypad bind:value={amountText} onpress={() => ((isMax = false), edited())} />
+
+		<div class="flex flex-col gap-3">
+			<Button variant="secondary" aria-pressed={isMax} onclick={toggleMax}>{i18n.t('send.max')}</Button>
+			<button
+				type="button"
+				class="flex min-h-12 items-center justify-between rounded-xl text-lg font-medium text-muted"
+				aria-expanded={advancedOpen}
+				aria-controls="send-advanced"
+				onclick={() => (advancedOpen = !advancedOpen)}
+			>
+				{i18n.t('send.advanced')}
+				<span aria-hidden="true">{advancedOpen ? '−' : '+'}</span>
+			</button>
+			{#if advancedOpen}
+				<div id="send-advanced">
+					<Field
+						label={i18n.t('send.feeRate')}
+						bind:value={feeRateText}
+						error={form.errors.feeRate ? i18n.error(form.errors.feeRate) : ''}
+						inputmode="numeric"
+						autocomplete="off"
+						placeholder="1"
+					/>
+				</div>
+			{/if}
+		</div>
+
+		{#if !connected}
+			<p class="text-base text-warning" role="status">{i18n.t('send.notConnected')}</p>
+		{/if}
+		<Button disabled={!canNext} onclick={() => (step = 'confirm')}>{i18n.t('common.next')}</Button>
+		<Button variant="ghost" onclick={() => close()}>{i18n.t('common.cancel')}</Button>
+	{:else if draft}
+		<h2 data-modal-title class="text-2xl font-bold">{i18n.t('send.review')}</h2>
+
+		<dl class="flex flex-col gap-4">
+			<div class="flex flex-col gap-1">
+				<dt class="text-base font-medium text-muted">{i18n.t('send.address')}</dt>
+				<dd class="flex flex-wrap gap-x-2 font-mono text-lg break-all" data-testid="address">
+					{#each groupAddress(draft.destination) as part}<span>{part}</span>{/each}
+				</dd>
+			</div>
+			<div class="flex flex-col gap-1">
+				<dt class="text-base font-medium text-muted">{i18n.t('send.amount')}</dt>
+				<dd class="text-3xl font-bold tabular-nums" data-testid="confirm-amount">{i18n.amount(draft.amount)} GRS</dd>
+			</div>
+			<div class="flex items-baseline justify-between gap-3">
+				<dt class="text-base font-medium text-muted">{i18n.t('send.fee')}</dt>
+				<dd class="text-lg tabular-nums" data-testid="fee">{i18n.amount(draft.fee)} GRS</dd>
+			</div>
+			<div class="flex items-baseline justify-between gap-3 border-t border-line pt-3">
+				<dt class="text-base font-medium text-muted">{i18n.t('send.total')}</dt>
+				<dd class="text-lg font-semibold tabular-nums" data-testid="total">{i18n.amount(draft.total)} GRS</dd>
+			</div>
+		</dl>
+
+		<p class="min-h-6 text-base text-danger" role="alert">{sendError}</p>
+
+		<Button loading={sending} onclick={submit}>{i18n.t('send.confirm')}</Button>
+		<Button variant="ghost" disabled={sending} onclick={() => (step = 'amount')}>{i18n.t('common.back')}</Button>
+	{/if}
+</div>

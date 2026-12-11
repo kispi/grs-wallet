@@ -72,6 +72,13 @@ export const en = {
 	'send.sending': 'Sending…',
 	'send.done': 'Sent',
 	'send.doneHint': 'It will show as confirmed after a few minutes.',
+	'send.scanHint': 'Point the camera at a QR code',
+	'send.change': 'Change',
+	'send.feeApprox': 'Network fee about {fee} GRS',
+	'send.advanced': 'Advanced',
+	'send.feeRate': 'Fee rate (sat/vB)',
+	'send.preparing': 'Checking…',
+	'send.notConnected': 'Not connected to the network yet. Please wait a moment.',
 
 	'onboarding.welcome': 'Your GRS wallet',
 	'onboarding.create': 'Create a new wallet',
