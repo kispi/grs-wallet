@@ -2,11 +2,12 @@
 // Usage: node scripts/verify-deployment.mjs [origin=https://grs.gravex.app] [--allow-unreleased] [--allow-older]
 //
 // 1. Reads <origin>/release.json. From it we trust ONLY the commit id and the list of files; both are
-//    validated, and the commit must already exist in this repository (after a `git fetch`).
+//    validated, and the commit must already exist in this repository (after a `git fetch`). The release tags
+//    of this clone then judge it: a commit without a release tag, or a release older than the newest v* tag
+//    here (a possible rollback), is refused unless --allow-unreleased / --allow-older is given.
 // 2. Builds that commit in a temporary git worktree (`npm ci --ignore-scripts && npm run build`).
 // 3. Compares the local build with the declaration, then downloads every file the build produces from the
 //    site and compares its hash, and probes a few paths (`/`, a random nonexistent path, `/index.html`).
-//    It also fails when the declared release is older than the newest v* tag in the clone (rollback).
 //    Files the site serves that the build does not contain cannot be enumerated and are not checked.
 // Exit code 0 only if everything matches. The temporary worktree is removed on every exit path.
 import { execFileSync } from 'node:child_process';

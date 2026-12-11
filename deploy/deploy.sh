@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build, verify and publish build/ to S3 (+ CloudFront invalidation). Run via `npm run deploy`.
+# Build, publish build/ to S3, verify the live site, then publish the GitHub Release (+ CloudFront invalidation). Run via `npm run deploy`.
 # Settings come from the environment or an untracked .env.deploy (see deploy/deploy.env.example).
 set -euo pipefail
 
@@ -54,6 +54,22 @@ if [ "$(git ls-remote --tags origin "refs/tags/${TAG}^{}" "refs/tags/${TAG}" | a
 	exit 1
 fi
 
+# Fail before any work, not after the site is live: the build is only reproducible on the pinned Node, and the
+# upload and the release need working credentials.
+want_node="v$(tr -d 'v \r\n' < .nvmrc)"
+if [ "$(node -v)" != "$want_node" ]; then
+	echo "error: Node $(node -v) is running but .nvmrc pins ${want_node}; switch (nvm use) before deploying." >&2
+	exit 1
+fi
+if ! aws sts get-caller-identity >/dev/null 2>&1; then
+	echo "error: aws sts get-caller-identity failed; fix the AWS credentials before deploying." >&2
+	exit 1
+fi
+if ! gh auth status >/dev/null 2>&1; then
+	echo "error: gh is not logged in (gh auth status failed); the release step needs it." >&2
+	exit 1
+fi
+
 npm ci
 npm run test
 npm run check
@@ -102,12 +118,13 @@ if [ "${healthy:-0}" != 1 ]; then
 	exit 1
 fi
 
+# Check the deployed site against a fresh build of this commit. This comes before the GitHub Release on purpose:
+# a failed verification (set -e stops here) must not leave a published release that vouches for the site.
+npm run verify-deployment -- "${SITE_URL%/}"
+
 # Publish the release artifacts: the declaration and the single-file build with its checksum.
 if gh release view "$TAG" >/dev/null 2>&1; then
 	gh release upload "$TAG" build/release.json dist/* --clobber
 else
 	gh release create "$TAG" build/release.json dist/* --title "$TAG" --notes "Release $TAG. Verify it with: npm run verify-deployment"
 fi
-
-# Finally check the deployed site against a fresh build of this commit.
-npm run verify-deployment -- "${SITE_URL%/}"
