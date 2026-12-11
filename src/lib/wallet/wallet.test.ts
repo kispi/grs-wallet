@@ -178,6 +178,16 @@ describe('sync errors', () => {
 		expect(w.syncError).toBeNull();
 	});
 
+	it('forgets an earlier failure when the connection comes up, since a new sync follows', async () => {
+		const w = await readyWallet();
+		chain.online = false;
+		await expect(w.refresh()).rejects.toBeTruthy();
+		expect(w.syncError).not.toBeNull();
+		chain.online = true;
+		await chain.connect(); // reports 'connected'
+		expect(w.syncError).toBeNull();
+	});
+
 	it('starts with no error and forgets one when the server changes', async () => {
 		const w = await readyWallet();
 		expect(w.syncError).toBeNull();

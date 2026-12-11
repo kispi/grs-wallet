@@ -283,7 +283,10 @@ class Wallet {
 		this.#backend = backend;
 		this.#connection = 'connecting';
 		backend.onStatus((s) => {
-			if (this.#backend === backend) this.#connection = s;
+			if (this.#backend !== backend) return;
+			this.#connection = s;
+			// A failure from before the connection was up (or while it was down) is stale: a new sync follows.
+			if (s === 'connected') this.#syncError = null;
 		});
 		backend.onNewBlock(() => {
 			if (this.#backend === backend) void this.refresh().catch(() => {});
