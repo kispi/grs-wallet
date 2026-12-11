@@ -113,24 +113,30 @@ class Wallet {
 		} finally {
 			seed.fill(0);
 		}
-		this.#generation++;
-		this.#synced = false;
-		this.#backend?.close();
-		this.#backend = null;
-		// Replace in an order where a crash can never leave new xpubs beside an old vault (or the reverse): the old
-		// xpubs go first, so a half-finished replace reads as "xpubs missing" (init reports corruption) and never
-		// as a wallet whose displayed addresses belong to a different seed.
-		await storage.delete('snapshot');
-		await storage.delete('pendingBroadcast');
-		await storage.delete('xpubs');
-		await storage.set('vault', vault);
-		await storage.set('xpubs', xpubs);
-		this.#vault = vault;
-		this.#xpubs = xpubs;
-		this.#snapshot = null;
-		this.#spent.clear();
-		this.#cache = newDiscoverCache();
-		this.#phase = 'ready';
+		// A wallet that can still be read must not be replaced under a payment that is being sent or unresolved.
+		// A corrupt one (no usable vault or xpubs) can always be replaced; that is how it gets repaired.
+		const replace = async () => {
+			this.#generation++;
+			this.#synced = false;
+			this.#backend?.close();
+			this.#backend = null;
+			// Replace in an order where a crash can never leave new xpubs beside an old vault (or the reverse): the old
+			// xpubs go first, so a half-finished replace reads as "xpubs missing" (init reports corruption) and never
+			// as a wallet whose displayed addresses belong to a different seed.
+			await storage.delete('snapshot');
+			await storage.delete('pendingBroadcast');
+			await storage.delete('xpubs');
+			await storage.set('vault', vault);
+			await storage.set('xpubs', xpubs);
+			this.#vault = vault;
+			this.#xpubs = xpubs;
+			this.#snapshot = null;
+			this.#spent.clear();
+			this.#cache = newDiscoverCache();
+			this.#phase = 'ready';
+		};
+		if (this.#vault && this.#xpubs) await this.#exclusive(replace);
+		else await replace();
 		this.#startBackend();
 		void this.refresh().catch(() => {});
 	}
@@ -185,22 +191,29 @@ class Wallet {
 	async wipe(password: string): Promise<void> {
 		if (!this.#vault) throw new Error('wallet.empty');
 		await decryptMnemonic(this.#vault, password); // proves the caller knows it
-		this.#generation++;
-		this.#synced = false;
-		this.#backend?.close();
-		this.#backend = null;
-		await storage.clear();
-		this.#vault = null;
-		this.#xpubs = null;
-		this.#snapshot = null;
-		this.#spent.clear();
-		this.#cache = newDiscoverCache();
-		this.#phase = 'empty';
+		await this.#exclusive(async () => {
+			// Storage first: if it fails the wallet is still whole and working.
+			await storage.clear();
+			this.#generation++;
+			this.#synced = false;
+			this.#backend?.close();
+			this.#backend = null;
+			this.#vault = null;
+			this.#xpubs = null;
+			this.#snapshot = null;
+			this.#spent.clear();
+			this.#cache = newDiscoverCache();
+			this.#phase = 'empty';
+		});
 	}
 
 	/** Connects to the server now in settings, dropping the old connection. Call after the server address changes. */
 	reconnect(): void {
 		if (this.#phase !== 'ready') return;
+		// Nothing the old server said may count: a refresh still running on it is dropped, and sending waits for the new one.
+		this.#generation++;
+		this.#synced = false;
+		this.#cache = newDiscoverCache();
 		this.#startBackend();
 		void this.refresh().catch(() => {});
 	}
@@ -365,6 +378,15 @@ class Wallet {
 				throw new BackendError('backend.badData', 'previous output mismatch');
 		}
 		return prevTxs;
+	}
+
+	/** Runs a change that replaces the whole wallet; refused while a payment is being sent or unresolved. */
+	async #exclusive<T>(fn: () => Promise<T>): Promise<T> {
+		if (this.#sending) throw new SendError('send.inProgress');
+		return this.#withSendLock(async () => {
+			if (this.#sending || (await storage.get('pendingBroadcast'))) throw new SendError('send.inProgress');
+			return fn();
+		});
 	}
 
 	/** Runs `fn` while holding the cross-tab send lock; throws send.inProgress if another tab (or call) has it. */

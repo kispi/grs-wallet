@@ -5,7 +5,7 @@ import { settings } from '../settings.svelte.js';
 import { decodeAddress, encodeAddress } from '../grs/address.js';
 import { deriveOutput } from '../grs/keys.js';
 import { parseTx, txid } from '../grs/tx.js';
-import { storage } from '../storage.js';
+import { storage, StorageError } from '../storage.js';
 import { FakeChain, ownScript, TEST_MNEMONIC, TEST_XPUBS } from './fake-chain.test-util.js';
 import { snapshotFromJson } from './discover.js';
 import { createWallet } from './wallet.svelte.js';
@@ -117,13 +117,11 @@ describe('wallet lifecycle', () => {
 		expect(await w.revealMnemonic(PASSWORD)).toBe(TEST_MNEMONIC);
 	});
 
-	it('create replaces an existing vault and discards its snapshot and pending record', async () => {
+	it('create replaces an existing vault and discards its snapshot', async () => {
 		const w = await readyWallet();
-		await storage.set('pendingBroadcast', { txid: 'a'.repeat(64), raw: '00', outpoints: [] });
 		const other = 'legal winner thank year wave sausage worth useful legal winner thank yellow';
 		await w.create(other, PASSWORD);
 		expect(await w.revealMnemonic(PASSWORD)).toBe(other);
-		expect(await storage.get('pendingBroadcast')).toBeUndefined();
 		expect(w.snapshot).toBeNull();
 	});
 });
@@ -153,12 +151,105 @@ describe('reconnect', () => {
 		settings.serverUrl = DEFAULT_SERVER;
 	});
 
+	it('ignores a refresh that was in flight on the old server and waits for the new one before sending', async () => {
+		class Gated extends FakeChain {
+			gate: Promise<void> | null = null;
+			async getHistory(script: Uint8Array) {
+				if (this.gate) await this.gate;
+				return super.getHistory(script);
+			}
+		}
+		const open = (g: Gated) => {
+			let release!: () => void;
+			g.gate = new Promise<void>((r) => (release = r));
+			return release;
+		};
+		const oldChain = new Gated();
+		oldChain.fund(ownScript('p2wpkh', 0, 0), 100_000n, 100);
+		const newChain = new Gated();
+		newChain.fund(ownScript('p2wpkh', 0, 0), 50_000n, 100);
+		const backends = [oldChain, newChain];
+		const w = createWallet({ createBackend: () => backends.shift()! });
+		await w.init();
+		const releaseOld = open(oldChain);
+		await w.create(TEST_MNEMONIC, PASSWORD); // its first refresh is now stuck on the old server
+		const releaseNew = open(newChain);
+		w.reconnect();
+		releaseOld();
+		await new Promise((r) => setTimeout(r, 30));
+		expect(w.snapshot).toBeNull(); // nothing from the old server was written
+		await expect(w.prepareSend({ destination: dest, amount: 1_000n, feeRate: 1 })).rejects.toMatchObject({
+			code: 'backend.offline'
+		});
+		releaseNew();
+		await w.refresh();
+		expect(w.snapshot?.confirmed).toBe(50_000n);
+		await expect(w.prepareSend({ destination: dest, amount: 1_000n, feeRate: 1 })).resolves.toBeTruthy();
+	});
+
 	it('does nothing before a wallet exists', async () => {
 		const create = vi.fn(() => chain);
 		const w = createWallet({ createBackend: create });
 		await w.init();
 		w.reconnect();
 		expect(create).not.toHaveBeenCalled();
+	});
+});
+
+describe('wipe and replace', () => {
+	const pending = { txid: 'ab'.repeat(32), raw: '00', outpoints: [] };
+
+	it('refuses to wipe or replace while a send is running, and changes nothing', async () => {
+		const w = await readyWallet();
+		const draft = await w.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
+		let release!: () => void;
+		const held = new Promise<void>((r) => (release = r));
+		chain.broadcastImpl = async (raw) => {
+			await held;
+			const tx = parseTx(raw);
+			chain.txs.set(txid(tx), { raw, tx, height: 0 });
+			return txid(tx);
+		};
+		const sending = w.send(draft, PASSWORD);
+		await new Promise((r) => setTimeout(r, 30));
+		await expect(w.wipe(PASSWORD)).rejects.toMatchObject({ code: 'send.inProgress' });
+		await expect(w.create(TEST_MNEMONIC, PASSWORD)).rejects.toMatchObject({ code: 'send.inProgress' });
+		expect(w.phase).toBe('ready');
+		release();
+		await sending;
+		expect(await storage.get('vault')).toBeDefined();
+	});
+
+	it('refuses to wipe or replace while a pending broadcast record exists, and keeps it', async () => {
+		const w = await readyWallet();
+		await storage.set('pendingBroadcast', pending);
+		await expect(w.wipe(PASSWORD)).rejects.toMatchObject({ code: 'send.inProgress' });
+		await expect(w.create(TEST_MNEMONIC, PASSWORD)).rejects.toMatchObject({ code: 'send.inProgress' });
+		expect(w.phase).toBe('ready');
+		expect(await storage.get('pendingBroadcast')).toEqual(pending);
+		expect(await storage.get('vault')).toBeDefined();
+	});
+
+	it('replaces a corrupt wallet even with a leftover pending record, clearing it', async () => {
+		await storage.set('vault', { version: 1 });
+		await storage.set('pendingBroadcast', pending);
+		const w = newWallet();
+		await expect(w.init()).rejects.toThrow('wallet.corrupt');
+		await w.create(TEST_MNEMONIC, PASSWORD);
+		expect(w.phase).toBe('ready');
+		expect(await storage.get('pendingBroadcast')).toBeUndefined();
+	});
+
+	it('leaves the wallet fully working when wiping fails in storage', async () => {
+		const w = await readyWallet();
+		const close = vi.spyOn(chain, 'close');
+		vi.spyOn(storage, 'clear').mockRejectedValueOnce(new StorageError('storage.unavailable'));
+		await expect(w.wipe(PASSWORD)).rejects.toMatchObject({ code: 'storage.unavailable' });
+		expect(w.phase).toBe('ready');
+		expect(w.snapshot?.confirmed).toBe(100_000n);
+		expect(close).not.toHaveBeenCalled();
+		await expect(w.prepareSend({ destination: dest, amount: 1_000n, feeRate: 1 })).resolves.toBeTruthy();
+		expect(await w.revealMnemonic(PASSWORD)).toBe(TEST_MNEMONIC);
 	});
 });
 

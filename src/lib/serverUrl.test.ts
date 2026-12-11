@@ -26,3 +26,32 @@ describe('validateServerUrl', () => {
 		expect(validateServerUrl('wss://electrum.example.test:50004 extra')).toBeNull();
 	});
 });
+
+describe('validateServerUrl normalisation and hostile input', () => {
+	it('normalises case and a trailing slash', () => {
+		expect(validateServerUrl('WSS://Electrum.Example.test:50004/')).toBe('wss://electrum.example.test:50004');
+	});
+
+	it('accepts an IPv6 literal', () => {
+		expect(validateServerUrl('wss://[2001:db8::1]:50004')).toBe('wss://[2001:db8::1]:50004');
+	});
+
+	it('refuses paths, queries, fragments and credentials', () => {
+		for (const bad of [
+			'wss://host.test/path',
+			'wss://host.test/?a=1',
+			'wss://host.test/#x',
+			'wss://host.test?',
+			'wss://user:pass@host.test',
+			'wss://user@host.test'
+		])
+			expect(validateServerUrl(bad), bad).toBeNull();
+	});
+
+	it('refuses other schemes, embedded whitespace and overlong text', () => {
+		expect(validateServerUrl('javascript:alert(1)')).toBeNull();
+		expect(validateServerUrl('wss://host.test\nevil.test')).toBeNull();
+		expect(validateServerUrl('wss://ho st.test')).toBeNull();
+		expect(validateServerUrl('wss://' + 'a'.repeat(200) + '.test')).toBeNull();
+	});
+});

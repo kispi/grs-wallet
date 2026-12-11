@@ -1,9 +1,10 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import { DEFAULT_SERVER } from '#lib/backend/types.js';
 	import { probeServer } from '#lib/backend/probe.js';
 	import { i18n, type Locale } from '#lib/i18n.svelte.js';
 	import { modal } from '#lib/modal.svelte.js';
-	import { validateServerUrl } from '#lib/serverUrl.js';
+	import { saveServer } from '#lib/saveServer.js';
 	import { settings } from '#lib/settings.svelte.js';
 	import { toast } from '#lib/toast.svelte.js';
 	import { wallet } from '#lib/wallet/wallet.svelte.js';
@@ -25,20 +26,17 @@
 	let checking = $state(false);
 	const changed = $derived(serverText.trim() !== settings.serverUrl);
 
-	async function saveServer() {
-		const url = validateServerUrl(serverText);
-		if (!url) {
-			serverError = i18n.error('settings.serverUrl');
-			return;
-		}
+	let alive = true;
+	onDestroy(() => (alive = false));
+
+	async function save() {
+		if (checking) return;
 		serverError = '';
 		checking = true;
 		try {
-			if (!(await probeServer(url))) {
-				serverError = i18n.error('settings.serverUnreachable');
-				return;
-			}
-			apply(url);
+			const result = await saveServer(serverText, { probe: probeServer, apply, alive: () => alive });
+			if (result === 'invalid') serverError = i18n.error('settings.serverUrl');
+			else if (result === 'unreachable') serverError = i18n.error('settings.serverUnreachable');
 		} finally {
 			checking = false;
 		}
@@ -114,13 +112,14 @@
 		class="flex flex-col gap-1"
 		onsubmit={(e) => {
 			e.preventDefault();
-			if (changed && !checking) void saveServer();
+			if (changed && !checking) void save();
 		}}
 	>
 		<Field
 			label={i18n.t('settings.server')}
 			bind:value={serverText}
 			error={serverError}
+			hint={`${i18n.t('settings.serverHint')} ${i18n.t('settings.serverPrivacy')}`}
 			inputmode="url"
 			autocomplete="off"
 			autocapitalize="none"
@@ -128,9 +127,8 @@
 			placeholder={DEFAULT_SERVER}
 			oninput={() => (serverError = '')}
 		/>
-		<p class="-mt-1 mb-2 text-base text-muted">{i18n.t('settings.serverHint')} {i18n.t('settings.serverPrivacy')}</p>
 		<div class="flex flex-col gap-2">
-			<Button type="submit" variant="secondary" loading={checking} disabled={!changed}>
+			<Button type="submit" variant="secondary" loading={checking} disabled={!changed || checking}>
 				{i18n.t('settings.save')}
 			</Button>
 			{#if settings.serverUrl !== DEFAULT_SERVER || serverText !== DEFAULT_SERVER}
@@ -148,12 +146,12 @@
 		</button>
 	</div>
 
+	<Button variant="ghost" onclick={() => close()}>{i18n.t('common.close')}</Button>
+
 	<Button variant="danger" onclick={deleteWallet}>{i18n.t('settings.deleteWallet')}</Button>
 
 	<div class="flex flex-col items-center gap-1 text-base text-muted">
 		<p>{i18n.t('settings.version')} {__APP_VERSION__} ({__APP_COMMIT__})</p>
 		<a class="underline" href={SOURCE_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.source')}</a>
 	</div>
-
-	<Button variant="ghost" onclick={() => close()}>{i18n.t('common.close')}</Button>
 </div>
