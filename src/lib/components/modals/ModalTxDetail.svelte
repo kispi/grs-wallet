@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { i18n } from '#lib/i18n.svelte.js';
 	import { copyText } from '#lib/clipboard.js';
+	import { explorerTxUrl } from '#lib/explorer.js';
 	import { toast } from '#lib/toast.svelte.js';
 	import type { HistoryItem } from '#lib/wallet/discover.js';
 	import { rowView } from '#lib/components/historyRow.js';
@@ -9,6 +10,7 @@
 	let { item, close }: { item: HistoryItem; close: (value?: unknown) => void } = $props();
 
 	const view = $derived(rowView(item));
+	const explorerUrl = $derived(explorerTxUrl(item.txid));
 
 	async function copyId() {
 		if (await copyText(item.txid)) toast.success(i18n.t('tx.idCopied'));
@@ -48,6 +50,17 @@
 
 	<div class="flex flex-col gap-3">
 		<Button variant="secondary" onclick={copyId}>{i18n.t('common.copy')}</Button>
+		{#if explorerUrl}
+			<a
+				href={explorerUrl}
+				target="_blank"
+				rel="noopener noreferrer"
+				class="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-lg border border-line-strong bg-accent-soft px-4 text-base font-bold tx-btn text-accent transition duration-150 active:scale-[0.98] active:brightness-95"
+			>
+				{i18n.t('tx.explorer')}
+				<svg viewBox="0 0 24 24" class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" /></svg>
+			</a>
+		{/if}
 		<Button variant="ghost" onclick={() => close()}>{i18n.t('common.close')}</Button>
 	</div>
 </div>

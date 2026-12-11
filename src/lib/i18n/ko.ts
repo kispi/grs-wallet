@@ -56,6 +56,7 @@ export const ko = {
 	'tx.confirmedIn': '{height}번 블록에서 확인됐어요',
 	'tx.id': '거래 ID',
 	'tx.idCopied': '거래 ID를 복사했어요',
+	'tx.explorer': '익스플로러에서 보기',
 
 	'send.title': '보내기',
 	'send.pasteHint': '입력란을 길게 눌러 주소를 붙여넣으세요.',
