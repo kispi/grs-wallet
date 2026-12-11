@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { ripemd160 } from '@noble/hashes/legacy.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { initEccLib, Transaction } from 'groestlcoinjs-lib';
@@ -136,13 +137,52 @@ describe('sign / verify round trip', () => {
 		const tx = build();
 		signAll(tx);
 		expect(tx.ins[1].witness[0]).toHaveLength(64);
+		const halfN = secp256k1.Point.Fn.ORDER >> 1n;
 		for (const sig of [tx.ins[0].witness[0], tx.ins[2].witness[0]]) {
 			expect(sig[sig.length - 1]).toBe(1);
 			expect(sig[0]).toBe(0x30);
+			expect(sig[1]).toBe(sig.length - 3); // DER length excludes the header and the sighash byte
+			expect(sig[2]).toBe(0x02);
 			const rLen = sig[3];
-			const s = sig.slice(6 + rLen, sig.length - 1);
-			expect(s[0]).toBeLessThan(0x80); // s <= n/2 implies top byte <= 0x7f
+			expect(rLen).toBeGreaterThanOrEqual(1);
+			expect(rLen).toBeLessThanOrEqual(33);
+			expect(sig[4 + rLen]).toBe(0x02);
+			const sLen = sig[5 + rLen];
+			expect(sLen).toBeGreaterThanOrEqual(1);
+			expect(sLen).toBeLessThanOrEqual(33);
+			expect(6 + rLen + sLen).toBe(sig.length - 1);
+			const s = BigInt('0x' + toHex(sig.slice(6 + rLen, 6 + rLen + sLen)));
+			expect(s).toBeGreaterThan(0n);
+			expect(s <= halfN).toBe(true);
 		}
+	});
+
+	it('taproot signing works for both parities of the internal key', () => {
+		const parities = new Set<number>();
+		for (let idx = 0; idx < 16; idx++) {
+			const priv = derivePrivateKey(seed, 'p2tr', 0, idx);
+			parities.add(secp256k1.getPublicKey(priv, true)[0]);
+			const script = deriveOutput(accountXpub(seed, 'p2tr'), 'p2tr', 0, idx).script;
+			const prev: Prevout[] = [{ value: 50_000n, script }];
+			const tx: Tx = {
+				version: 2,
+				locktime: 0,
+				ins: [{ txid: 'aa'.repeat(32), vout: 0, sequence: 0xffffffff, scriptSig: new Uint8Array(0), witness: [] }],
+				outs: [{ value: 40_000n, script: p2wpkhScript(secp(1)) }]
+			};
+			signInput(tx, 0, 'p2tr', priv, prev);
+			expect(verifyInput(tx, 0, prev)).toBe(true);
+		}
+		expect(parities).toEqual(new Set([2, 3]));
+	});
+
+	it('taproot commits to the other inputs prevouts', () => {
+		const tx = build();
+		signAll(tx);
+		const value = prevouts.map((x, n) => (n === 0 ? { ...x, value: x.value + 1n } : x));
+		const script = prevouts.map((x, n) => (n === 3 ? { ...x, script: p2wpkhScript(secp(5)) } : x));
+		expect(verifyInput(tx, 1, value)).toBe(false);
+		expect(verifyInput(tx, 1, script)).toBe(false);
 	});
 
 	it('an input signed with another key does not verify', () => {

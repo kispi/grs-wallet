@@ -146,7 +146,7 @@ function readPush(script: Uint8Array, pos: number): { data: Uint8Array; next: nu
 function checkEcdsa(sigWithType: Uint8Array, hash: Uint8Array, pubkey: Uint8Array): boolean {
 	if (sigWithType.length < 2 || sigWithType[sigWithType.length - 1] !== SIGHASH_ALL) return false;
 	try {
-		return secp256k1.verify(sigWithType.slice(0, -1), hash, pubkey, { prehash: false, lowS: false, format: 'der' });
+		return secp256k1.verify(sigWithType.slice(0, -1), hash, pubkey, { prehash: false, lowS: true, format: 'der' });
 	} catch {
 		return false;
 	}
