@@ -12,6 +12,7 @@ function* walk(root, rel = '') {
 		const path = rel ? `${rel}/${entry.name}` : entry.name;
 		if (entry.isDirectory()) yield* walk(root, path);
 		else if (entry.isFile()) yield path;
+		else throw new Error(`${path}: not a regular file or directory (symlink or special file); a release holds plain files only`);
 	}
 }
 
@@ -30,8 +31,8 @@ export function diffManifests(expected, actual) {
 	const a = expected.files;
 	const b = actual.files;
 	return {
-		missing: Object.keys(a).filter((p) => !(p in b)).sort(),
-		extra: Object.keys(b).filter((p) => !(p in a)).sort(),
-		changed: Object.keys(a).filter((p) => p in b && a[p] !== b[p]).sort()
+		missing: Object.keys(a).filter((p) => !Object.hasOwn(b, p)).sort(),
+		extra: Object.keys(b).filter((p) => !Object.hasOwn(a, p)).sort(),
+		changed: Object.keys(a).filter((p) => Object.hasOwn(b, p) && a[p] !== b[p]).sort()
 	};
 }

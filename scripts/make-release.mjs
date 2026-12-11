@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertTagMatchesVersion } from './release-checks.mjs';
 import { buildManifest, sha256Hex } from './release-manifest.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,7 +28,11 @@ if (!tag) {
 		fail('HEAD has no v* tag; pass the tag as an argument or set GRS_RELEASE_TAG.');
 	}
 }
-if (!/^v\d+\.\d+\.\d+$/.test(tag)) fail(`tag "${tag}" is not of the form vMAJOR.MINOR.PATCH.`);
+try {
+	assertTagMatchesVersion(tag, JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version);
+} catch (error) {
+	fail(error.message);
+}
 
 const build = join(root, 'build');
 let builtVersion;

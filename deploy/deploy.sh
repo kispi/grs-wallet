@@ -7,12 +7,20 @@ cd "$(dirname "$0")/.."
 
 SITE_URL="${SITE_URL:-https://grs.gravex.app/}"
 
+# Plain `source` (no `set -a`): the values stay shell variables and are not handed to npm, tests or the
+# build. Only the AWS_* credentials settings are passed on, and only to aws (see the wrapper below).
 if [ -f .env.deploy ]; then
-	set -a
 	# shellcheck disable=SC1091
 	. ./.env.deploy
-	set +a
 fi
+
+aws() {
+	local pass=() v
+	for v in AWS_PROFILE AWS_REGION AWS_DEFAULT_REGION AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_CA_BUNDLE; do
+		if [ -n "${!v:-}" ]; then pass+=("$v=${!v}"); fi
+	done
+	env ${pass[@]+"${pass[@]}"} aws "$@"
+}
 
 if [ -z "${SITE_BUCKET:-}" ]; then
 	echo "error: SITE_BUCKET is not set." >&2
@@ -35,6 +43,10 @@ fi
 # Only tagged releases are deployed, and the tag must already be on origin (the GitHub Release points at it).
 if ! TAG="$(git describe --exact-match --tags --match 'v*' HEAD 2>/dev/null)"; then
 	echo "error: HEAD has no v* tag; tag the release (git tag vX.Y.Z) before deploying." >&2
+	exit 1
+fi
+if [ "$TAG" != "v$(node -p "require('./package.json').version")" ]; then
+	echo "error: tag ${TAG} does not match the package.json version; the release tag must be v<version>." >&2
 	exit 1
 fi
 if [ "$(git ls-remote --tags origin "refs/tags/${TAG}^{}" "refs/tags/${TAG}" | awk 'END { print $1 }')" != "$(git rev-parse HEAD)" ]; then

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -38,4 +38,15 @@ test('diffManifests reports missing, extra and changed files', () => {
 	const actual = { files: { a: '1', b: 'X', d: '4' } };
 	expect(diffManifests(expected, actual)).toEqual({ missing: ['c'], extra: ['d'], changed: ['b'] });
 	expect(diffManifests(expected, expected)).toEqual({ missing: [], extra: [], changed: [] });
+});
+
+test('diffManifests is not fooled by inherited property names', () => {
+	expect(diffManifests({ files: { a: '1' } }, { files: {} })).toEqual({ missing: ['a'], extra: [], changed: [] });
+	expect(diffManifests({ files: { toString: '1' } }, { files: {} }).missing).toEqual(['toString']);
+});
+
+test('a symlink in the build is an error, not silently skipped', () => {
+	writeFileSync(join(dir, 'a.txt'), 'x');
+	symlinkSync('a.txt', join(dir, 'link.txt'));
+	expect(() => buildManifest(dir, META)).toThrow(/link\.txt.*symlink/);
 });

@@ -1,33 +1,28 @@
 // Checks that a deployed site is what the public source builds to.
-// Usage: node scripts/verify-deployment.mjs [origin=https://grs.gravex.app] [--allow-unreleased]
+// Usage: node scripts/verify-deployment.mjs [origin=https://grs.gravex.app] [--allow-unreleased] [--allow-older]
 //
 // 1. Reads <origin>/release.json. From it we trust ONLY the commit id and the list of files; both are
 //    validated, and the commit must already exist in this repository (after a `git fetch`).
-// 2. Builds that commit in a temporary git worktree (`npm ci && npm run build`).
-// 3. Compares the local build with the declaration, then downloads every declared file from the site
-//    and compares its hash with the declaration, and checks that `/` and `/200.html` are the same bytes.
+// 2. Builds that commit in a temporary git worktree (`npm ci --ignore-scripts && npm run build`).
+// 3. Compares the local build with the declaration, then downloads every file the build produces from the
+//    site and compares its hash, and probes a few paths (`/`, a random nonexistent path, `/index.html`).
+//    It also fails when the declared release is older than the newest v* tag in the clone (rollback).
+//    Files the site serves that the build does not contain cannot be enumerated and are not checked.
 // Exit code 0 only if everything matches. The temporary worktree is removed on every exit path.
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createDownloader, LIMITS, newestTag, parseDeclaration, TotalCapError, VerifyError } from './release-checks.mjs';
 import { buildManifest, diffManifests, sha256Hex } from './release-manifest.mjs';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
-const MAX_MANIFEST_BYTES = 1024 * 1024;
-const MAX_FILE_BYTES = 20 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 200 * 1024 * 1024;
-const MAX_FILES = 2000;
-const MAX_REDIRECTS = 3;
-
-class VerifyError extends Error {}
-
-/** Removes the temporary worktree; safe to call twice. Also runs from the signal handler. */
-let cleanup = () => {};
 
 const args = process.argv.slice(2);
 const allowUnreleased = args.includes('--allow-unreleased');
+const allowOlder = args.includes('--allow-older');
 const origin = new URL(args.find((a) => !a.startsWith('--')) ?? 'https://grs.gravex.app').origin;
 
 const git = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -40,54 +35,10 @@ const gitOk = (...a) => {
 	}
 };
 
-/** GET with a size cap. Redirects are followed only within the same origin, a few times at most. */
-async function download(url, maxBytes) {
-	let current = new URL(url);
-	for (let hops = 0; hops <= MAX_REDIRECTS; hops++) {
-		const res = await fetch(current, { redirect: 'manual', cache: 'no-store', headers: { 'cache-control': 'no-cache' } });
-		if (res.status >= 300 && res.status < 400) {
-			const next = new URL(res.headers.get('location') ?? '', current);
-			if (next.origin !== origin) throw new VerifyError(`${current.pathname} redirects to another origin (${next.origin}); refusing to follow`);
-			current = next;
-			continue;
-		}
-		if (!res.ok) throw new VerifyError(`${current.pathname}: HTTP ${res.status}`);
-		const declared = Number(res.headers.get('content-length') ?? 0);
-		if (declared > maxBytes) throw new VerifyError(`${current.pathname}: larger than the ${maxBytes} byte limit`);
-		const chunks = [];
-		let size = 0;
-		for await (const chunk of res.body) {
-			size += chunk.length;
-			if (size > maxBytes) throw new VerifyError(`${current.pathname}: larger than the ${maxBytes} byte limit`);
-			chunks.push(chunk);
-		}
-		return Buffer.concat(chunks);
-	}
-	throw new VerifyError(`${url}: too many redirects`);
-}
+/** Removes the temporary worktree; safe to call twice. Also runs from the signal handler. */
+let cleanup = () => {};
 
-function parseDeclaration(buffer) {
-	let json;
-	try {
-		json = JSON.parse(buffer.toString('utf8'));
-	} catch {
-		throw new VerifyError('release.json is not valid JSON');
-	}
-	if (typeof json?.commit !== 'string' || !/^[0-9a-f]{40}$/.test(json.commit)) throw new VerifyError('release.json: "commit" is not a full commit SHA');
-	if (typeof json.tag !== 'string' || !/^v\d+\.\d+\.\d+$/.test(json.tag)) throw new VerifyError('release.json: "tag" is not of the form vMAJOR.MINOR.PATCH');
-	const files = json.files;
-	if (typeof files !== 'object' || files === null || Array.isArray(files)) throw new VerifyError('release.json: "files" is not an object');
-	const paths = Object.keys(files);
-	if (paths.length === 0 || paths.length > MAX_FILES) throw new VerifyError(`release.json: expected 1..${MAX_FILES} files, got ${paths.length}`);
-	for (const path of paths) {
-		const safe = /^[A-Za-z0-9._~@-]+(\/[A-Za-z0-9._~@-]+)*$/.test(path) && !path.split('/').some((s) => s === '.' || s === '..');
-		if (!safe) throw new VerifyError(`release.json: unsafe file path ${JSON.stringify(path)}`);
-		if (typeof files[path] !== 'string' || !/^[0-9a-f]{64}$/.test(files[path])) throw new VerifyError(`release.json: bad hash for ${path}`);
-	}
-	return { commit: json.commit, tag: json.tag, files };
-}
-
-/** Says plainly where the commit stands; refuses commits this repository does not know. */
+/** Says plainly where the commit stands; refuses commits this repository does not know, and rollbacks. */
 function checkCommit({ commit, tag }) {
 	if (!gitOk('fetch', '--quiet', '--tags', 'origin')) console.warn('warning: `git fetch` failed; judging by what this clone already has.');
 	if (!gitOk('cat-file', '-e', `${commit}^{commit}`)) {
@@ -112,6 +63,16 @@ function checkCommit({ commit, tag }) {
 	} else if (!onMain) {
 		console.warn('warning: the commit is not on origin/main.');
 	}
+
+	// Rollback: a host can serve an old release together with that release's genuine release.json.
+	const newest = newestTag(git('tag', '--list', 'v*').split('\n'));
+	if (newest === null) {
+		console.warn('warning: this clone has no v* release tags, so a rollback to an older release cannot be detected.');
+	} else if (newest !== tag && newestTag([newest, tag]) === newest) {
+		const message = `the site serves ${tag}, but the newest release tag in this clone is ${newest}. This may be a rollback to an older (possibly vulnerable) build`;
+		if (!allowOlder) throw new VerifyError(`${message}; refusing (use --allow-older if you meant to check an old release).`);
+		console.warn(`WARNING: ${message}.`);
+	}
 }
 
 function buildLocally(commit, workdir) {
@@ -129,8 +90,9 @@ function buildLocally(commit, workdir) {
 		/* no .nvmrc at this commit */
 	}
 	if (nodeNote) console.warn(`warning: ${nodeNote}`);
-	console.log('building the commit (npm ci && npm run build)...');
-	run('npm', 'ci');
+	console.log('building the commit (npm ci --ignore-scripts && npm run build)...');
+	// No dependency install scripts run: the build does not need them, and the commit is not yet trusted.
+	run('npm', 'ci', '--ignore-scripts');
 	run('npm', 'run', 'build');
 	return { manifest: buildManifest(join(tree, 'build'), { commit, tag: '' }), nodeNote };
 }
@@ -141,9 +103,14 @@ function list(title, items) {
 	for (const item of items) console.error(`  ${item}`);
 }
 
+const urlFor = (path) => `${origin}/${path.split('/').map(encodeURIComponent).join('/')}`;
+
 async function main() {
 	console.log(`verifying ${origin}`);
-	const declaration = parseDeclaration(await download(`${origin}/release.json`, MAX_MANIFEST_BYTES));
+	const net = createDownloader({ origin });
+	const manifestResponse = await net.download(`${origin}/release.json`, LIMITS.manifestBytes);
+	if (manifestResponse.status !== 200) throw new VerifyError(`/release.json: HTTP ${manifestResponse.status}`);
+	const declaration = parseDeclaration(manifestResponse.body);
 	checkCommit(declaration);
 
 	const workdir = mkdtempSync(join(tmpdir(), 'grs-verify-'));
@@ -174,44 +141,53 @@ async function main() {
 			console.log(`ok: the local build matches the declaration (${Object.keys(manifest.files).length} files)`);
 		}
 
-		// Every declared file, as the site actually serves it right now.
+		// Every file the local build produces, as the site serves it right now. (Hashes are compared with the
+		// local build, which is what the declaration was just checked against.)
 		const served = {};
 		const bad = [];
 		const unreachable = [];
-		let total = 0;
-		for (const path of Object.keys(declaration.files)) {
+		for (const path of Object.keys(manifest.files)) {
 			try {
-				const body = await download(`${origin}/${path.split('/').map(encodeURIComponent).join('/')}`, MAX_FILE_BYTES);
-				total += body.length;
-				if (total > MAX_TOTAL_BYTES) throw new VerifyError('total download limit exceeded');
-				served[path] = body;
-				if (sha256Hex(body) !== declaration.files[path]) bad.push(path);
+				const res = await net.download(urlFor(path));
+				if (res.status !== 200) throw new VerifyError(`HTTP ${res.status}`);
+				served[path] = res.body;
+				if (sha256Hex(res.body) !== manifest.files[path]) bad.push(path);
 			} catch (error) {
+				if (error instanceof TotalCapError) throw error; // the run stops; it is not a per-file problem
 				unreachable.push(`${path} (${error.message})`);
 			}
 		}
 		if (bad.length || unreachable.length) {
 			problems += bad.length + unreachable.length;
-			console.error('\nFAIL: the site does not serve what it declares.');
-			list('served bytes differ from the declared hash', bad);
+			console.error('\nFAIL: the site does not serve what the build produces.');
+			list('served bytes differ from the build', bad);
 			list('could not be downloaded', unreachable);
 		} else {
-			console.log(`ok: all ${Object.keys(declaration.files).length} declared files are served with the declared hashes`);
+			console.log(`ok: all ${Object.keys(manifest.files).length} files of the build are served with identical bytes`);
 		}
 
-		// The page people load at `/` is the same file as the SPA fallback.
-		try {
-			const root = await download(`${origin}/`, MAX_FILE_BYTES);
-			const fallback = served['200.html'] ?? (await download(`${origin}/200.html`, MAX_FILE_BYTES));
-			if (sha256Hex(root) === sha256Hex(fallback)) console.log('ok: "/" and "/200.html" are the same bytes');
-			else {
+		// Probes. What else the site might serve cannot be listed, but the shell must answer unknown paths.
+		const shellHash = manifest.files['200.html'];
+		const probe = async (label, path, accept) => {
+			try {
+				const res = await net.download(urlFor(path));
+				const verdict = accept(res, shellHash && sha256Hex(res.body) === shellHash);
+				if (verdict) console.log(`ok: ${label}`);
+				else {
+					problems++;
+					console.error(`\nFAIL: ${label} (HTTP ${res.status}, ${res.body.length} bytes, not what the build serves there).`);
+				}
+			} catch (error) {
+				if (error instanceof TotalCapError) throw error;
 				problems++;
-				console.error('\nFAIL: "/" and "/200.html" are different files.');
+				console.error(`\nFAIL: ${label}: ${error.message}`);
 			}
-		} catch (error) {
-			problems++;
-			console.error(`\nFAIL: could not compare "/" with "/200.html": ${error.message}`);
-		}
+		};
+		const shell = (res, same) => res.status === 200 && same;
+		await probe('"/" is the shell (same bytes as 200.html)', '', shell);
+		await probe('a random nonexistent path answers with the shell', `grs-probe-${randomBytes(8).toString('hex')}`, shell);
+		// If the build has no /index.html, the site must not serve something else there.
+		if (!Object.hasOwn(manifest.files, 'index.html')) await probe('"/index.html" is absent or the shell', 'index.html', (res, same) => res.status === 404 || (res.status === 200 && same));
 	} finally {
 		cleanup(); // on every path: success, failure, exception
 	}
