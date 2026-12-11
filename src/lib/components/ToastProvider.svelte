@@ -17,6 +17,7 @@
 >
 	{#each toast.items as item (item.id)}
 		<div
+			role={item.type === 'error' ? 'alert' : undefined}
 			class="pointer-events-auto flex w-full max-w-md animate-toast-in items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-base font-medium shadow-lg"
 		>
 			<span class="size-2.5 shrink-0 rounded-full bg-current {COLORS[item.type]}" aria-hidden="true"
@@ -24,7 +25,7 @@
 			<span class="min-w-0 flex-1 break-words">{item.text}</span>
 			<button
 				type="button"
-				class="-m-2 rounded-xl p-2 text-muted"
+				class="-m-2 inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-muted"
 				aria-label={i18n.t('common.close')}
 				onclick={() => toast.dismiss(item.id)}
 			>

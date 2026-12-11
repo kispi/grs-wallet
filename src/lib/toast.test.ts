@@ -26,6 +26,17 @@ test('an item disappears after 3 seconds, not before', () => {
 	expect(toast.items).toHaveLength(0);
 });
 
+test('an error stays for 8 seconds, the others for 3', () => {
+	toast.error('bad');
+	toast.success('ok');
+	vi.advanceTimersByTime(3000);
+	expect(toast.items.map((t) => t.type)).toEqual(['error']);
+	vi.advanceTimersByTime(4999);
+	expect(toast.items).toHaveLength(1);
+	vi.advanceTimersByTime(1);
+	expect(toast.items).toHaveLength(0);
+});
+
 test('dismiss removes one item early and its timer is harmless later', () => {
 	const a = toast.info('a');
 	toast.info('b');

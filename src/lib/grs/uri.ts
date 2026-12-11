@@ -12,6 +12,14 @@ export function buildShareLink(origin: string, address: string, amount?: bigint)
 	return `${origin.replace(/\/+$/, '')}/pay#${buildPaymentUri(address, amount)}`;
 }
 
+/** Where the hosted wallet lives; share links point here when this page itself is not served over http(s). */
+export const SHARE_ORIGIN = 'https://grs.gravex.app';
+
+/** Origin for a share link: the page's own when it is http(s), else the hosted wallet (a `file://` copy has origin "null"). */
+export function shareOrigin(loc: { protocol: string; origin: string }): string {
+	return loc.protocol === 'http:' || loc.protocol === 'https:' ? loc.origin : SHARE_ORIGIN;
+}
+
 const invalid = () => new AddressError('address.invalid');
 
 /** The payment part of a share link: only an http(s) URL whose path ends in /pay may carry a fragment. */

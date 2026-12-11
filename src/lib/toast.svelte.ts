@@ -5,7 +5,8 @@ export interface ToastItem {
 	type: ToastType;
 }
 
-const LIFETIME_MS = 3000;
+/** Errors carry the only explanation of what went wrong, so they stay longer. */
+const LIFETIME_MS: Record<ToastType, number> = { success: 3000, info: 3000, warning: 3000, error: 8000 };
 
 let counter = 0;
 
@@ -15,7 +16,7 @@ class Toasts {
 	private add(type: ToastType, text: string): string {
 		const id = `toast-${++counter}`;
 		this.items.push({ id, text, type });
-		setTimeout(() => this.dismiss(id), LIFETIME_MS);
+		setTimeout(() => this.dismiss(id), LIFETIME_MS[type]);
 		return id;
 	}
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AddressError } from './address.js';
 import { accountXpub, deriveOutput, mnemonicToSeed, type AccountKind } from './keys.js';
-import { buildPaymentUri, buildShareLink, parsePaymentText } from './uri.js';
+import { buildPaymentUri, buildShareLink, parsePaymentText, shareOrigin } from './uri.js';
 
 // m/84'/17'/0'/0/0 of the public BIP39 test mnemonic ("abandon ... about").
 const ADDR = 'grs1qrm2uggqj846nljryvmuga56vtwfey0dtnc4z55';
@@ -18,6 +18,17 @@ describe('buildPaymentUri / buildShareLink', () => {
 			`https://grs.gravex.app/pay#groestlcoin:${ADDR}?amount=1.5`
 		);
 		expect(buildShareLink('https://grs.gravex.app/', ADDR)).toBe(`https://grs.gravex.app/pay#groestlcoin:${ADDR}`);
+	});
+});
+
+describe('shareOrigin', () => {
+	it('uses the page origin over http(s) and the hosted wallet otherwise', () => {
+		expect(shareOrigin({ protocol: 'https:', origin: 'https://wallet.example' })).toBe('https://wallet.example');
+		expect(shareOrigin({ protocol: 'http:', origin: 'http://localhost:5173' })).toBe('http://localhost:5173');
+		expect(shareOrigin({ protocol: 'file:', origin: 'null' })).toBe('https://grs.gravex.app');
+		expect(buildShareLink(shareOrigin({ protocol: 'file:', origin: 'null' }), ADDR)).toBe(
+			`https://grs.gravex.app/pay#groestlcoin:${ADDR}`
+		);
 	});
 });
 

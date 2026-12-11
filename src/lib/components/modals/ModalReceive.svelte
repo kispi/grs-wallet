@@ -3,7 +3,7 @@
 	import { copyText } from '#lib/clipboard.js';
 	import { parseAmount } from '#lib/grs/amount.js';
 	import { RECEIVE_KINDS, type AccountKind } from '#lib/grs/keys.js';
-	import { buildPaymentUri, buildShareLink } from '#lib/grs/uri.js';
+	import { buildPaymentUri, buildShareLink, shareOrigin } from '#lib/grs/uri.js';
 	import { toast } from '#lib/toast.svelte.js';
 	import { wallet } from '#lib/wallet/wallet.svelte.js';
 	import Button from '#lib/components/ui/Button.svelte';
@@ -31,7 +31,7 @@
 	}
 
 	async function share() {
-		const url = buildShareLink(location.origin, address, amount);
+		const url = buildShareLink(shareOrigin(location), address, amount);
 		if (typeof navigator.share === 'function') {
 			try {
 				await navigator.share({ url });

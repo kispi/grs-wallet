@@ -142,6 +142,24 @@ test('a locked modal ignores every user dismissal; unlocked follows the options'
 	expect(mayDismiss('backdrop', noEscape)).toBe(true);
 });
 
+test('a sheet that may only be closed by its own button also ignores Back (the recovery words)', () => {
+	const explicitOnly = { locked: false, options: { preventCloseOnClickBackdrop: true, preventCloseOnEscape: true } };
+	expect(mayDismiss('back', explicitOnly)).toBe(false);
+	expect(mayDismiss('escape', explicitOnly)).toBe(false);
+	expect(mayDismiss('backdrop', explicitOnly)).toBe(false);
+	expect(mayDismiss('back', { locked: false, options: { preventCloseOnEscape: true } })).toBe(false);
+});
+
+test('closeAll settles every modal, locked ones included, and empties the stack', async () => {
+	const a = modal.show(Dummy);
+	const b = modal.show(Dummy);
+	modal.setLocked(modal.stack[1].id, true);
+	modal.closeAll();
+	expect(modal.stack).toHaveLength(0);
+	await expect(a).resolves.toBeUndefined();
+	await expect(b).resolves.toBeUndefined();
+});
+
 test('a locked sheet is not closed by a long drag', () => {
 	expect(shouldCloseSheet(DRAG_CLOSE_PX + 1, { locked: true, options: {} })).toBe(false);
 	expect(shouldCloseSheet(DRAG_CLOSE_PX + 1, { locked: false, options: {} })).toBe(true);

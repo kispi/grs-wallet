@@ -3,7 +3,6 @@
 	import { i18n } from '#lib/i18n.svelte.js';
 	import { normalizeMnemonic, parseMnemonic } from '#lib/grs/keys.js';
 	import { modal } from '#lib/modal.svelte.js';
-	import { toast } from '#lib/toast.svelte.js';
 	import { wallet } from '#lib/wallet/wallet.svelte.js';
 	import Button from '#lib/components/ui/Button.svelte';
 	import { liveMnemonicError } from './liveMnemonic.js';
@@ -25,6 +24,7 @@
 	let text = $state('');
 	let step = $state<'words' | 'password'>('words');
 	let busy = $state(false);
+	let restoreError = $state('');
 	/** Guards against a second submit while the replace confirmation is open (busy is not shown yet). */
 	let submitting = false;
 
@@ -60,12 +60,13 @@
 				if (!ok) return;
 			}
 			busy = true;
+			restoreError = '';
 			await wallet.create(text, password);
 			text = '';
 			// During onboarding the page switches away once the wallet is ready, which unmounts this screen.
 			ondone?.();
 		} catch (e) {
-			toast.error(i18n.error(e));
+			restoreError = i18n.error(e);
 			busy = false;
 		} finally {
 			submitting = false;
@@ -105,6 +106,7 @@
 	<PasswordStep
 		submitLabel={i18n.t('onboarding.restoreButton')}
 		{busy}
+		error={restoreError}
 		onback={() => (step = 'words')}
 		onsubmit={restore}
 	/>

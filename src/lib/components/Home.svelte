@@ -34,7 +34,7 @@
 
 <svelte:document onvisibilitychange={onVisibility} />
 
-<div class="mx-auto flex h-dvh w-full max-w-md flex-col px-5">
+<div class="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col px-5">
 	<header class="flex min-h-16 shrink-0 items-center justify-between gap-3">
 		<p class="text-base text-muted" role="status">
 			{#if wallet.connection === 'connecting'}
@@ -67,7 +67,7 @@
 		{/if}
 	</section>
 
-	<main class="min-h-0 flex-1 overflow-y-auto" aria-label={i18n.t('home.history')}>
+	<main class="relative min-h-0 flex-1 overflow-y-auto" aria-label={i18n.t('home.history')}>
 		{#if history.length === 0}
 			<p class="px-4 py-8 text-center text-lg text-muted">{i18n.t('home.historyEmpty')}</p>
 		{:else}

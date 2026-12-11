@@ -28,7 +28,8 @@ export type DismissVia = 'backdrop' | 'escape' | 'drag' | 'back';
 export function mayDismiss(via: DismissVia, modal: { locked: boolean; options: ModalOptions }): boolean {
 	if (modal.locked) return false;
 	if (via === 'escape') return !modal.options.preventCloseOnEscape;
-	if (via === 'back') return true;
+	// A sheet that is only meant to close through its own button (preventCloseOnEscape) is not closed by Back either.
+	if (via === 'back') return !modal.options.preventCloseOnEscape;
 	return !modal.options.preventCloseOnClickBackdrop;
 }
 
@@ -73,6 +74,8 @@ class Modals {
 		confirmText?: string;
 		cancelText?: string;
 		danger?: boolean;
+		phrase?: string;
+		phrasePrompt?: string;
 	}): Promise<boolean> {
 		return (await this.show(ModalConfirm, options)) === true;
 	}
@@ -85,6 +88,11 @@ class Modals {
 	setLocked(id: string, locked: boolean): void {
 		const entry = this.stack.find((m) => m.id === id);
 		if (entry) entry.locked = locked;
+	}
+
+	/** Closes every modal, locked or not. For leaving the whole sheet layer, e.g. to start the restore flow. */
+	closeAll(): void {
+		for (const m of [...this.stack]) m.resolve(undefined);
 	}
 
 	close(id: string): void {

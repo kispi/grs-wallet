@@ -3,6 +3,7 @@
 	import { i18n } from '#lib/i18n.svelte.js';
 	import { modal } from '#lib/modal.svelte.js';
 	import { takePayment, type Payment } from '#lib/payLink.js';
+	import { restoreRequest } from '#lib/restoreRequest.svelte.js';
 	import { wallet } from '#lib/wallet/wallet.svelte.js';
 	import Home from '#lib/components/Home.svelte';
 	import ModalSend from '#lib/components/modals/ModalSend.svelte';
@@ -27,9 +28,23 @@
 		if ((await modal.show(ModalSettings)) === 'restore') restoring = true;
 	}
 
-	// A fresh onboarding after a wipe starts at the welcome screen, not wherever the last one ended.
+	// A fresh onboarding after a wipe starts at the welcome screen, not wherever the last one ended. A start-up failure
+	// that was repaired by restoring is over too: without this, deleting the wallet later would show it again.
 	$effect(() => {
-		if (wallet.phase === 'ready') screen = 'welcome';
+		if (wallet.phase === 'ready') {
+			screen = 'welcome';
+			failure = null;
+		}
+	});
+
+	// "Forgot your password?" in a password prompt: leave every sheet and go to the restore flow, which asks before replacing.
+	$effect(() => {
+		if (!restoreRequest.requested || wallet.phase !== 'ready') return;
+		untrack(() => {
+			restoreRequest.take();
+			modal.closeAll();
+			restoring = true;
+		});
 	});
 
 	// A /pay link waits here until the wallet exists (after onboarding, if need be). It only fills the sheet in.
@@ -53,10 +68,13 @@
 	{#if screen === 'restore'}
 		<Restore replacing onback={() => (screen = 'welcome')} />
 	{:else}
-		<main class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-5">
+		<main class="mx-auto flex w-full max-w-md flex-1 shrink-0 flex-col justify-center gap-6 px-5">
 			<p class="text-xl" role="alert">{i18n.error(failure)}</p>
 			{#if failure === 'wallet.corrupt'}
 				<Button onclick={() => (screen = 'restore')}>{i18n.t('onboarding.restore')}</Button>
+			{:else}
+				<!-- Not corruption (e.g. storage was briefly unavailable): trying again can work. -->
+				<Button onclick={() => location.reload()}>{i18n.t('common.retry')}</Button>
 			{/if}
 		</main>
 	{/if}

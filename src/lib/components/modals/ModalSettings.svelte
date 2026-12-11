@@ -5,6 +5,7 @@
 	import { i18n, type Locale } from '#lib/i18n.svelte.js';
 	import { modal } from '#lib/modal.svelte.js';
 	import { saveServer } from '#lib/saveServer.js';
+	import { withPasswordRetry } from '#lib/passwordRetry.js';
 	import { settings } from '#lib/settings.svelte.js';
 	import { toast } from '#lib/toast.svelte.js';
 	import { wallet } from '#lib/wallet/wallet.svelte.js';
@@ -61,10 +62,15 @@
 	}
 
 	async function showMnemonic() {
-		const password = await modal.password({ message: i18n.t('settings.mnemonicPassword') });
-		if (password === null) return;
 		try {
-			const mnemonic = await wallet.revealMnemonic(password);
+			// A wrong password asks again in the same sheet instead of dropping the person back here.
+			const mnemonic = await withPasswordRetry(
+				(message) => modal.password({ message }),
+				(password) => wallet.revealMnemonic(password),
+				i18n.t('settings.mnemonicPassword'),
+				(e) => i18n.error(e)
+			);
+			if (mnemonic === null) return;
 			await modal.show(ModalMnemonic, { mnemonic }, { preventCloseOnClickBackdrop: true, preventCloseOnEscape: true });
 		} catch (e) {
 			toast.error(i18n.error(e));
@@ -77,14 +83,19 @@
 			danger: true,
 			title: i18n.t('settings.deleteTitle'),
 			message: `${i18n.t('settings.deleteWarning')}\n\n${i18n.t('settings.deleteLost')}${pending}`,
-			confirmText: i18n.t('settings.deleteConfirm')
+			confirmText: i18n.t('settings.deleteConfirm'),
+			phrase: i18n.t('settings.deletePhrase'),
+			phrasePrompt: i18n.t('settings.deletePhrasePrompt', { phrase: i18n.t('settings.deletePhrase') })
 		});
 		if (!ok) return;
-		const password = await modal.password({ message: i18n.t('settings.deletePassword') });
-		if (password === null) return;
 		try {
-			await wallet.wipe(password);
-			close();
+			const done = await withPasswordRetry(
+				(message) => modal.password({ message }),
+				async (password) => (await wallet.wipe(password), true),
+				i18n.t('settings.deletePassword'),
+				(e) => i18n.error(e)
+			);
+			if (done) close();
 		} catch (e) {
 			toast.error(i18n.error(e));
 		}
@@ -157,14 +168,14 @@
 	<Button variant="danger" onclick={deleteWallet}>{i18n.t('settings.deleteWallet')}</Button>
 
 	<div class="flex flex-col items-center gap-1 text-base text-muted">
-		<button type="button" class="underline" aria-expanded={versionOpen} onclick={() => (versionOpen = !versionOpen)}>
+		<button type="button" class="inline-flex min-h-11 items-center underline" aria-expanded={versionOpen} onclick={() => (versionOpen = !versionOpen)}>
 			{i18n.t('settings.version')} v{__APP_VERSION__} · {__APP_COMMIT__}
 		</button>
 		{#if versionOpen}
-			<a class="underline" href={COMMIT_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.versionCommit')}</a>
-			<a class="underline" href={RELEASE_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.versionRelease')}</a>
-			<a class="underline" href={VERIFY_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.versionVerify')}</a>
+			<a class="inline-flex min-h-11 items-center underline" href={COMMIT_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.versionCommit')}</a>
+			<a class="inline-flex min-h-11 items-center underline" href={RELEASE_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.versionRelease')}</a>
+			<a class="inline-flex min-h-11 items-center underline" href={VERIFY_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.versionVerify')}</a>
 		{/if}
-		<a class="underline" href={SOURCE_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.source')}</a>
+		<a class="inline-flex min-h-11 items-center underline" href={SOURCE_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.source')}</a>
 	</div>
 </div>

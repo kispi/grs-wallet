@@ -24,6 +24,7 @@
 	onMount(() => {
 		heading.focus({ preventScroll: true });
 		window.scrollTo(0, 0);
+		heading.closest('[data-scroll-root]')?.scrollTo(0, 0);
 	});
 
 	function submit(e: SubmitEvent) {
@@ -32,7 +33,7 @@
 	}
 </script>
 
-<form class="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5" onsubmit={submit} novalidate>
+<form class="mx-auto flex w-full max-w-md flex-1 shrink-0 flex-col px-5" onsubmit={submit} novalidate>
 	<header class="flex h-16 items-center">
 		{#if onback}
 			<button

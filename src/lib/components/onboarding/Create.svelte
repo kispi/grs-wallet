@@ -2,7 +2,6 @@
 	import { onDestroy } from 'svelte';
 	import { i18n } from '#lib/i18n.svelte.js';
 	import { generateMnemonic } from '#lib/grs/keys.js';
-	import { toast } from '#lib/toast.svelte.js';
 	import { wallet } from '#lib/wallet/wallet.svelte.js';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Field from '#lib/components/ui/Field.svelte';
@@ -24,6 +23,7 @@
 	let answers = $state<string[]>(Array.from({ length: QUIZ_SIZE }, () => ''));
 	let wrong = $state<boolean[]>([]);
 	let busy = $state(false);
+	let createError = $state('');
 
 	onDestroy(() => {
 		mnemonic = '';
@@ -38,13 +38,14 @@
 	async function create(password: string) {
 		if (busy) return;
 		busy = true;
+		createError = '';
 		try {
 			await wallet.create(mnemonic, password);
 			mnemonic = '';
 			answers = [];
 			// The page switches away once the wallet is ready, which unmounts this screen.
 		} catch (e) {
-			toast.error(i18n.error(e));
+			createError = i18n.error(e);
 			busy = false;
 		}
 	}
@@ -102,6 +103,7 @@
 		caption={i18n.t('onboarding.createStepPassword')}
 		submitLabel={i18n.t('onboarding.create')}
 		{busy}
+		error={createError}
 		onback={() => (step = 'quiz')}
 		onsubmit={create}
 	/>

@@ -10,11 +10,13 @@
 		submitLabel: string;
 		/** True while the wallet is being created: locks the form and shows progress. */
 		busy: boolean;
+		/** Why creating failed, shown on this step until the next try (a toast alone is gone before it can be read). */
+		error?: string;
 		onback: () => void;
 		onsubmit: (password: string) => void;
 	}
 
-	let { caption, submitLabel, busy, onback, onsubmit }: Props = $props();
+	let { caption, submitLabel, busy, error = '', onback, onsubmit }: Props = $props();
 
 	let password = $state('');
 	let confirm = $state('');
@@ -34,7 +36,7 @@
 {#snippet toggle()}
 	<button
 		type="button"
-		class="-mr-2 rounded-xl px-3 py-2 text-base font-medium text-accent"
+		class="-mr-2 inline-flex min-h-11 items-center rounded-xl px-3 text-base font-medium text-accent"
 		aria-pressed={visible}
 		onclick={() => (visible = !visible)}
 	>
@@ -71,6 +73,8 @@
 	{#snippet footer()}
 		{#if busy}
 			<p class="text-center text-base text-muted" role="status">{i18n.t('onboarding.creating')}</p>
+		{:else if error}
+			<p class="rounded-2xl border border-danger p-3 text-center text-base font-medium text-danger" role="alert" data-testid="create-error">{error}</p>
 		{/if}
 		<Button type="submit" loading={busy} disabled={!ready}>{submitLabel}</Button>
 	{/snippet}

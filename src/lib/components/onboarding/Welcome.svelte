@@ -5,7 +5,7 @@
 	let { oncreate, onrestore }: { oncreate: () => void; onrestore: () => void } = $props();
 </script>
 
-<div class="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5">
+<div class="mx-auto flex w-full max-w-md flex-1 shrink-0 flex-col px-5">
 	<header class="flex h-16 items-center justify-end gap-1">
 		<button
 			type="button"

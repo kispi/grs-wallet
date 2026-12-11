@@ -32,7 +32,7 @@
 	}: { initial?: Payment; close: (value?: unknown) => void; setLocked: (locked: boolean) => void } = $props();
 
 	/** Shorter action buttons on short screens, so the whole amount step fits without scrolling. */
-	const SHORT = 'max-[760px]:min-h-12!';
+	const SHORT = 'max-[760px]:min-h-12! max-[600px]:min-h-11!';
 	const PREPARE_DELAY_MS = 300;
 	/** How long a bad QR code stays on screen before the camera looks again. */
 	const RESCAN_DELAY_MS = 1500;
@@ -53,6 +53,8 @@
 	let typedAddress = $state('');
 	let manualOpen = $state(false);
 	let cameraError = $state('');
+	/** The clipboard could not be read, so the manual box is open with a hint to paste into it. */
+	let pasteHint = $state(false);
 	let recipientError = $state('');
 	let scanKey = $state(0);
 	let rescanTimer: ReturnType<typeof setTimeout> | undefined;
@@ -129,7 +131,10 @@
 		try {
 			text = await navigator.clipboard.readText();
 		} catch {
-			toast.error(i18n.t('errors.unknown'));
+			// Many browsers refuse a script reading the clipboard: let the person paste into the box instead.
+			manualOpen = true;
+			recipientError = '';
+			pasteHint = true;
 			return;
 		}
 		accept(text);
@@ -313,6 +318,7 @@
 					label={i18n.t('send.enterAddress')}
 					bind:value={typedAddress}
 					error={recipientError}
+					hint={pasteHint ? i18n.t('send.pasteHint') : ''}
 					autocomplete="off"
 					autocapitalize="none"
 					spellcheck={false}
@@ -325,19 +331,19 @@
 		<Button variant="ghost" onclick={() => close()}>{i18n.t('common.cancel')}</Button>
 	{:else if step === 'amount'}
 		<div class="flex items-center justify-between gap-3">
-			<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="text-2xl font-bold outline-none">{i18n.t('send.amount')}</h2>
+			<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="shrink-0 text-2xl font-bold whitespace-nowrap outline-none">{i18n.t('send.amount')}</h2>
 			<button
 				type="button"
-				class="-mr-2 flex min-h-12 items-center gap-2 rounded-xl px-2 text-base text-muted active:bg-line/60"
+				class="-mr-2 flex min-h-12 items-center gap-2 rounded-xl px-2 text-base text-muted active:bg-line/60 max-[600px]:min-h-11 max-[360px]:text-sm"
 				onclick={changeRecipient}
 			>
 				<span class="font-mono" data-testid="short-address">{shortAddress(address)}</span>
-				<span class="font-medium text-accent">{i18n.t('send.change')}</span>
+				<span class="font-medium whitespace-nowrap text-accent">{i18n.t('send.change')}</span>
 			</button>
 		</div>
 
 		<div class="flex flex-col items-center gap-1 text-center">
-			<p class="text-4xl font-bold tabular-nums break-all max-[700px]:text-3xl" data-testid="amount" aria-live="polite" aria-atomic="true">{shownAmount}</p>
+			<p class="text-4xl font-bold tabular-nums break-all max-[700px]:text-3xl max-[600px]:text-2xl" data-testid="amount" aria-live="polite" aria-atomic="true">{shownAmount}</p>
 			<p class="text-xl font-medium text-muted max-[700px]:text-base">GRS</p>
 			<p class="text-base text-muted max-[700px]:text-sm" role="status">
 				{#if draft}
@@ -353,7 +359,7 @@
 					{i18n.t('send.available', { amount: available })}
 				{/if}
 			</p>
-			<p class="min-h-6 text-base text-danger max-[700px]:min-h-5 max-[700px]:text-sm" role="alert">{amountError || prepareError || notice}</p>
+			<p class="min-h-6 text-base text-danger max-[700px]:min-h-5 max-[700px]:text-sm max-[600px]:min-h-4" role="alert">{amountError || prepareError || notice}</p>
 		</div>
 
 		<Keypad bind:value={amountText} onpress={() => ((isMax = false), edited())} />
@@ -363,7 +369,7 @@
 				<Button variant="secondary" class={SHORT} aria-pressed={isMax} onclick={toggleMax}>{i18n.t('send.max')}</Button>
 				<button
 					type="button"
-					class="flex min-h-12 items-center justify-center gap-2 rounded-2xl text-lg font-medium text-muted active:bg-line/60"
+					class="flex min-h-12 items-center justify-center gap-2 rounded-2xl text-lg font-medium text-muted active:bg-line/60 max-[600px]:min-h-11"
 					aria-expanded={advancedOpen}
 					aria-controls="send-advanced"
 					onclick={() => (advancedOpen = !advancedOpen)}
