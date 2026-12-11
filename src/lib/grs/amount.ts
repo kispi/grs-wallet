@@ -20,3 +20,20 @@ export function formatAmount(sats: bigint): string {
 	const frac = (abs % SATS_PER_GRS).toString().padStart(8, '0').replace(/0+$/, '');
 	return `${sign}${whole}${frac ? `.${frac}` : ''}`;
 }
+
+/**
+ * Display only: groups the integer digits of a plain decimal string in threes ("1234567.89012345" becomes
+ * "1,234,567.89012345"). The fraction, a typed trailing "." and a leading "-" or "+" are left as they are. Never feed the
+ * result to parsing, URIs, the clipboard or arithmetic; those keep the plain string from `formatAmount`.
+ */
+export function groupDigits(text: string): string {
+	const m = /^([+-]?)(\d+)(.*)$/s.exec(text);
+	if (!m) return text;
+	const [, sign, whole, rest] = m;
+	return `${sign}${whole!.replace(/\B(?=(\d{3})+$)/g, ',')}${rest}`;
+}
+
+/** Satoshis to a GRS string for the screen: `formatAmount` with the integer part grouped in threes. */
+export function formatAmountGrouped(sats: bigint): string {
+	return groupDigits(formatAmount(sats));
+}
