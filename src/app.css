@@ -1,1 +1,117 @@
 @import 'tailwindcss';
+
+/* Calm neutral palette with a single accent. Light by default, dark via the OS setting. */
+:root {
+	color-scheme: light dark;
+	--bg: #f5f6f8;
+	--surface: #ffffff;
+	--fg: #111827;
+	--muted: #6b7280;
+	--line: #e3e6eb;
+	--accent: #2563eb;
+	--accent-fg: #ffffff;
+	--accent-soft: #e8efff;
+	--danger: #d92d20;
+	--danger-fg: #ffffff;
+	--success: #12805c;
+	--warning: #b54708;
+	--scrim: rgb(17 24 39 / 0.5);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--bg: #0e1116;
+		--surface: #171b22;
+		--fg: #f3f4f6;
+		--muted: #9aa3b2;
+		--line: #2a303a;
+		--accent: #6ea0ff;
+		--accent-fg: #0b1220;
+		--accent-soft: #1b2740;
+		--danger: #f97066;
+		--danger-fg: #1a0b09;
+		--success: #3ccf9b;
+		--warning: #f5a623;
+		--scrim: rgb(0 0 0 / 0.65);
+	}
+}
+
+@theme inline {
+	--color-bg: var(--bg);
+	--color-surface: var(--surface);
+	--color-fg: var(--fg);
+	--color-muted: var(--muted);
+	--color-line: var(--line);
+	--color-accent: var(--accent);
+	--color-accent-fg: var(--accent-fg);
+	--color-accent-soft: var(--accent-soft);
+	--color-danger: var(--danger);
+	--color-danger-fg: var(--danger-fg);
+	--color-success: var(--success);
+	--color-warning: var(--warning);
+	--color-scrim: var(--scrim);
+}
+
+@layer base {
+	html {
+		-webkit-text-size-adjust: 100%;
+	}
+	body {
+		background: var(--bg);
+		color: var(--fg);
+		font-family:
+			system-ui, -apple-system, 'Segoe UI', Roboto, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+		font-size: 1.0625rem;
+		line-height: 1.5;
+	}
+	:focus-visible {
+		outline: 3px solid var(--accent);
+		outline-offset: 2px;
+	}
+}
+
+@keyframes sheet-up {
+	from {
+		transform: translateY(100%);
+	}
+}
+@keyframes fade-in {
+	from {
+		opacity: 0;
+	}
+}
+@keyframes pop-in {
+	from {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+}
+@keyframes toast-in {
+	from {
+		opacity: 0;
+		transform: translateY(-0.75rem);
+	}
+}
+
+@utility animate-sheet-up {
+	animation: sheet-up 0.22s ease-out;
+}
+@utility animate-fade-in {
+	animation: fade-in 0.18s ease-out;
+}
+@utility animate-pop-in {
+	animation: pop-in 0.18s ease-out;
+}
+@utility animate-toast-in {
+	animation: toast-in 0.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+	}
+}
