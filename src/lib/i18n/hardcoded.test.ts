@@ -9,10 +9,22 @@ const ALLOWED = new Set(['GRS']);
 /** Components that draw mnemonic words (wordlist content, not UI copy). */
 const ALLOWED_FILES = [/MnemonicWords\.svelte$/];
 /** Attributes whose value is read by people. Matched by exact name, so `data-title` is not one. */
-const COPY_ATTRS = new Set(['placeholder', 'aria-label', 'title', 'alt']);
+const COPY_ATTRS = new Set([
+	'placeholder',
+	'aria-label',
+	'aria-description',
+	'title',
+	'alt',
+	'label',
+	'heading',
+	'message',
+	'text',
+	'confirmText',
+	'cancelText'
+]);
 
 const HANGUL = /[ㄱ-ㆎ가-힣]/;
-const ENGLISH_WORD = /[A-Za-z]{3,}/;
+const ENGLISH_WORD = /[A-Za-z]{3,}|\b(?:OK|No)\b/;
 
 function walk(dir: string, out: string[] = []): string[] {
 	for (const name of readdirSync(dir)) {
@@ -72,10 +84,16 @@ function isCopy(text: string): boolean {
 	return !!t && !ALLOWED.has(t) && (HANGUL.test(t) || ENGLISH_WORD.test(t));
 }
 
-/** String literals inside a `{…}` expression that read like copy. Block tags (`{#if}`, `{/if}`, `{@render}`) hold none. */
+/** Inside an expression only phrases and capitalised words are copy; lowercase tokens are identifiers, keys or CSS. */
+function isExprCopy(body: string): boolean {
+	const t = body.replace(/<[^>]*>/g, ' ').replace(/&\w+;/g, ' ');
+	return HANGUL.test(t) || /[A-Za-z]\s+[A-Za-z]/.test(t) || /(?:^|\s)[A-Z][a-z]+/.test(t);
+}
+
+/** String literals inside a `{…}` expression that read like copy. `{#if}`, `{/if}` and `{:else}` hold none; `{@const}`, `{@html}` and `{@render}` do. */
 function exprLiterals(brace: string): string[] {
 	const inner = brace.slice(1, -1);
-	if (/^\s*[#/:@]/.test(inner)) return [];
+	if (/^\s*[#/:]/.test(inner)) return [];
 	const found: string[] = [];
 	const src = dropI18nCalls(inner);
 	for (let i = 0; i < src.length; i++) {
@@ -83,7 +101,8 @@ function exprLiterals(brace: string): string[] {
 		if (c === "'" || c === '"' || c === '`') {
 			const end = skipString(src, i);
 			const body = src.slice(i + 1, end - 1);
-			if (isCopy(c === '`' ? body.replace(/\$\{[^}]*\}/g, ' ') : body)) found.push(body.trim());
+			const isKey = /\[\s*$/.test(src.slice(0, i)) && /^\s*\]/.test(src.slice(end));
+			if (!isKey && isExprCopy(c === '`' ? body.replace(/\$\{[^}]*\}/g, ' ') : body)) found.push(body.trim());
 			i = end - 1;
 		}
 	}
@@ -177,11 +196,38 @@ test('findLiterals catches literals', () => {
 });
 
 test('findLiterals catches string literals inside expressions', () => {
-	expect(findLiterals("<p>{ok ? 'Yes' : 'No'}</p>")).toEqual(['Yes']);
+	expect(findLiterals("<p>{ok ? 'Yes' : 'No'}</p>")).toEqual(['Yes', 'No']);
 	expect(findLiterals("<button aria-label={'Close'}>x</button>")).toEqual(['Close']);
 	expect(findLiterals("<p>{ok ? '예' : i18n.t('a.b')}</p>")).toEqual(['예']);
 	expect(findLiterals('<p>{`Total ${n}`}</p>')).toEqual(['Total ${n}']);
 	expect(findLiterals('<input placeholder="Send {n} now" />')).toEqual(['Send  now']);
+});
+
+test('findLiterals scans {@const}, {@html} and {@render} expressions', () => {
+	expect(findLiterals('{@const label = ok ? "Yes please" : "no"}<p>{label}</p>')).toEqual(['Yes please']);
+	expect(findLiterals('{@html "<b>Hello</b>"}')).toEqual(['<b>Hello</b>']);
+	expect(findLiterals('{@render row("Total price")}')).toEqual(['Total price']);
+	expect(findLiterals('{@const label = i18n.t("a.b")}{@render row(label)}')).toEqual([]);
+});
+
+test('findLiterals treats lowercase tokens and bracket keys in expressions as identifiers', () => {
+	expect(findLiterals('<p>{map["some key"]}</p>')).toEqual([]);
+	expect(findLiterals("<p>{fmt(x, 'decimal')}</p>")).toEqual([]);
+	expect(findLiterals("<p>{kind === 'button' ? 'p2wpkh' : 'send.title'}</p>")).toEqual([]);
+	expect(findLiterals('<p>{`bg-red ${x}`}</p>')).toEqual([]);
+	expect(findLiterals('<p>{ok ? "Close" : "close it"}</p>')).toEqual(['Close', 'close it']);
+	expect(findLiterals('<p>{ok ? "닫기" : x}</p>')).toEqual(['닫기']);
+});
+
+test('findLiterals checks component copy props and two-letter words', () => {
+	for (const attr of ['label', 'heading', 'message', 'text', 'confirmText', 'cancelText', 'aria-description']) {
+		expect(findLiterals(`<Modal ${attr}="Delete wallet" />`), attr).toEqual(['Delete wallet']);
+		expect(findLiterals(`<Modal ${attr}={i18n.t("a.b")} />`), attr).toEqual([]);
+	}
+	expect(findLiterals('<input value="Hello" />')).toEqual([]);
+	expect(findLiterals('<button>OK</button>')).toEqual(['OK']);
+	expect(findLiterals('<button>No</button>')).toEqual(['No']);
+	expect(findLiterals('<p>{n} to</p>')).toEqual([]);
 });
 
 test('findLiterals ignores i18n text, numbers, tickers and non-copy attributes', () => {
