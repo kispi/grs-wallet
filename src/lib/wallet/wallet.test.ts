@@ -71,6 +71,16 @@ describe('wallet lifecycle', () => {
 		expect(() => w.receiveAddress('p2pkh')).toThrow();
 	});
 
+	it('reports synced only after a sync of this session, not for a stored snapshot', async () => {
+		const w = await readyWallet();
+		expect(w.synced).toBe(true);
+		chain.online = false;
+		const w2 = newWallet();
+		await w2.init();
+		expect(w2.snapshot).not.toBeNull();
+		expect(w2.synced).toBe(false);
+	});
+
 	it('shows index 0 before any snapshot exists', async () => {
 		const w = newWallet();
 		await w.init();

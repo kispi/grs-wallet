@@ -15,6 +15,7 @@
 	import {
 		createPreparer,
 		entryStep,
+		isSyncing,
 		keyFromEvent,
 		keypadPress,
 		sendFailureOutcome,
@@ -29,6 +30,8 @@
 		setLocked
 	}: { initial?: Payment; close: (value?: unknown) => void; setLocked: (locked: boolean) => void } = $props();
 
+	/** Shorter action buttons on short screens, so the whole amount step fits without scrolling. */
+	const SHORT = 'max-[760px]:min-h-12!';
 	const PREPARE_DELAY_MS = 300;
 	/** How long a bad QR code stays on screen before the camera looks again. */
 	const RESCAN_DELAY_MS = 1500;
@@ -85,6 +88,7 @@
 
 	const form = $derived(validateSendForm({ addressText: address, amountText, isMax, feeRateText }));
 	const connected = $derived(wallet.connection === 'connected');
+	const syncing = $derived(isSyncing(wallet));
 	const canNext = $derived(draft !== null && connected && !preparing);
 	/** Zero or empty is just "not typed yet"; only a real but unusable number is an error. */
 	const amountError = $derived(form.errors.amount && /[1-9]/.test(amountText) ? i18n.error(form.errors.amount) : '');
@@ -201,8 +205,16 @@
 	$effect(() => {
 		if (step !== 'amount') return;
 		const { destination, amount, feeRate, errors } = form;
+		// A new connection state or snapshot (e.g. the first sync finishing) must prepare again.
+		void wallet.connection;
+		void wallet.snapshot;
+		const synced = wallet.synced;
 		draft = null;
 		prepareError = '';
+		if (!synced) {
+			preparer.cancel(); // the wallet cannot prepare yet; the status line says so, and this re-runs once it can
+			return;
+		}
 		if (errors.address || errors.amount || errors.feeRate || destination === undefined || amount === undefined) {
 			preparer.cancel();
 			return;
@@ -271,7 +283,7 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="flex flex-col gap-4">
+<div class="flex flex-col gap-1.5 [@media(min-height:700px)]:gap-3 [@media(min-height:760px)]:gap-4">
 	{#if step === 'recipient'}
 		<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="text-2xl font-bold outline-none">{i18n.t('send.title')}</h2>
 
@@ -319,35 +331,39 @@
 			</button>
 		</div>
 
-		<div class="flex flex-col items-center gap-1 py-2 text-center">
-			<p class="text-5xl font-bold tabular-nums break-all" data-testid="amount" aria-live="polite" aria-atomic="true">{shownAmount}</p>
-			<p class="text-xl font-medium text-muted">GRS</p>
-			<p class="text-base text-muted" role="status">
+		<div class="flex flex-col items-center gap-1 text-center">
+			<p class="text-4xl font-bold tabular-nums break-all max-[700px]:text-3xl" data-testid="amount" aria-live="polite" aria-atomic="true">{shownAmount}</p>
+			<p class="text-xl font-medium text-muted max-[700px]:text-base">GRS</p>
+			<p class="text-base text-muted max-[700px]:text-sm" role="status">
 				{#if draft}
 					{i18n.t('send.feeApprox', { fee: i18n.amount(draft.fee) })}
+				{:else if syncing}
+					{i18n.t('send.syncing')}
 				{:else if preparing}
 					{i18n.t('send.preparing')}
 				{:else}
 					{i18n.t('send.available', { amount: available })}
 				{/if}
 			</p>
-			<p class="min-h-6 text-base text-danger" role="alert">{amountError || prepareError || notice}</p>
+			<p class="min-h-6 text-base text-danger max-[700px]:min-h-5 max-[700px]:text-sm" role="alert">{amountError || prepareError || notice}</p>
 		</div>
 
 		<Keypad bind:value={amountText} onpress={() => ((isMax = false), edited())} />
 
-		<div class="flex flex-col gap-3">
-			<Button variant="secondary" aria-pressed={isMax} onclick={toggleMax}>{i18n.t('send.max')}</Button>
-			<button
-				type="button"
-				class="flex min-h-12 items-center justify-between rounded-xl text-lg font-medium text-muted"
-				aria-expanded={advancedOpen}
-				aria-controls="send-advanced"
-				onclick={() => (advancedOpen = !advancedOpen)}
-			>
-				{i18n.t('send.advanced')}
-				<span aria-hidden="true">{advancedOpen ? '−' : '+'}</span>
-			</button>
+		<div class="flex flex-col gap-2">
+			<div class="grid grid-cols-2 gap-2">
+				<Button variant="secondary" class={SHORT} aria-pressed={isMax} onclick={toggleMax}>{i18n.t('send.max')}</Button>
+				<button
+					type="button"
+					class="flex min-h-12 items-center justify-center gap-2 rounded-2xl text-lg font-medium text-muted active:bg-line/60"
+					aria-expanded={advancedOpen}
+					aria-controls="send-advanced"
+					onclick={() => (advancedOpen = !advancedOpen)}
+				>
+					{i18n.t('send.advanced')}
+					<span aria-hidden="true">{advancedOpen ? '−' : '+'}</span>
+				</button>
+			</div>
 			{#if advancedOpen}
 				<div id="send-advanced">
 					<Field
@@ -365,8 +381,10 @@
 		{#if !connected}
 			<p class="text-base text-warning" role="status">{i18n.t('send.notConnected')}</p>
 		{/if}
-		<Button disabled={!canNext} onclick={() => (step = 'confirm')}>{i18n.t('common.next')}</Button>
-		<Button variant="ghost" onclick={() => close()}>{i18n.t('common.cancel')}</Button>
+		<div class="grid grid-cols-[1fr_2fr] gap-2">
+			<Button variant="ghost" class={SHORT} onclick={() => close()}>{i18n.t('common.cancel')}</Button>
+			<Button class={SHORT} disabled={!canNext} onclick={() => (step = 'confirm')}>{i18n.t('common.next')}</Button>
+		</div>
 	{:else if draft}
 		<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="text-2xl font-bold outline-none">{i18n.t('send.review')}</h2>
 

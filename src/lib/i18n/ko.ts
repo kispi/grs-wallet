@@ -81,6 +81,7 @@ export const ko = {
 	'send.advanced': '고급',
 	'send.feeRate': '수수료율 (sat/vB)',
 	'send.preparing': '확인하는 중…',
+	'send.syncing': '지갑을 동기화하는 중…',
 	'send.notConnected': '아직 네트워크에 연결되지 않았어요. 잠시만 기다려 주세요.',
 
 	'onboarding.welcome': '나의 GRS 지갑',

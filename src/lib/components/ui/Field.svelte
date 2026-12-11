@@ -38,7 +38,7 @@
 		/>
 		{@render trailing?.()}
 	</div>
-	{#if hint}<p id={hintId} class="text-base text-muted">{hint}</p>{/if}
+	{#if hint}<p id={hintId} class="text-base whitespace-pre-line text-muted">{hint}</p>{/if}
 	<!-- Always rendered so a new error does not shift the layout under the user's thumb. -->
 	<p id={errorId} role="alert" class="min-h-6 text-base text-danger">{error}</p>
 </div>

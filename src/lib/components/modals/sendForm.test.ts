@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	createPreparer,
 	entryStep,
+	isSyncing,
 	keyFromEvent,
 	keypadPress,
 	sendFailureOutcome,
@@ -272,5 +273,14 @@ describe('createPreparer', () => {
 		await vi.advanceTimersByTimeAsync(0);
 		expect(events.some((e) => e.startsWith('result'))).toBe(false);
 		expect(events.at(-1)).toBe('busy:false');
+	});
+});
+
+describe('isSyncing', () => {
+	it('is a neutral wait until the first sync, unless the connection is down', () => {
+		expect(isSyncing({ synced: false, connection: 'connecting' })).toBe(true);
+		expect(isSyncing({ synced: false, connection: 'connected' })).toBe(true);
+		expect(isSyncing({ synced: false, connection: 'offline' })).toBe(false);
+		expect(isSyncing({ synced: true, connection: 'connected' })).toBe(false);
 	});
 });

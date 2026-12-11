@@ -120,7 +120,7 @@
 			label={i18n.t('settings.server')}
 			bind:value={serverText}
 			error={serverError}
-			hint={`${i18n.t('settings.serverHint')} ${i18n.t('settings.serverPrivacy')}`}
+			hint={`${i18n.t('settings.serverHint')}\n${i18n.t('settings.serverPrivacy')}`}
 			inputmode="url"
 			autocomplete="off"
 			autocapitalize="none"

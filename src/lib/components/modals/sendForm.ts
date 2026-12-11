@@ -1,5 +1,6 @@
 import { formatAmount, parseAmount } from '#lib/grs/amount.js';
 import { parsePaymentText } from '#lib/grs/uri.js';
+import type { ConnectionStatus } from '#lib/backend/types.js';
 import { MAX_FEE_RATE, MIN_FEE_RATE } from '#lib/wallet/send.js';
 
 export type SendStep = 'recipient' | 'amount' | 'confirm';
@@ -106,6 +107,11 @@ export function sendFailureOutcome(code: string): FailureOutcome {
 		default:
 			return 'stay';
 	}
+}
+
+/** Waiting for the first sync of this session: a neutral state, not an error. A dropped connection is not "syncing". */
+export function isSyncing(wallet: { synced: boolean; connection: ConnectionStatus }): boolean {
+	return !wallet.synced && wallet.connection !== 'offline';
 }
 
 export interface Preparer<I> {

@@ -60,7 +60,7 @@ class Wallet {
 	#refreshAgain = false;
 	#localLock = false;
 	/** True once a discover has completed in this session; a snapshot loaded from storage is display-only. */
-	#synced = false;
+	#synced = $state(false);
 	/** Outpoints this session has spent (or may have): hidden from the snapshot until a refresh shows the spend. */
 	#spent = new Set<string>();
 
@@ -76,6 +76,10 @@ class Wallet {
 	}
 	get snapshot() {
 		return this.#snapshot;
+	}
+	/** True once a sync has completed in this session (a snapshot restored from storage does not count). */
+	get synced() {
+		return this.#synced;
 	}
 	/** Whether an earlier payment was left unresolved. Wiping or replacing the wallet makes this device forget it. */
 	async hasPendingSend(): Promise<boolean> {

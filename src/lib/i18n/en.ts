@@ -80,6 +80,7 @@ export const en = {
 	'send.advanced': 'Advanced',
 	'send.feeRate': 'Fee rate (sat/vB)',
 	'send.preparing': 'Checking…',
+	'send.syncing': 'Syncing your wallet…',
 	'send.notConnected': 'Not connected to the network yet. Please wait a moment.',
 
 	'onboarding.welcome': 'Your GRS wallet',
