@@ -4,15 +4,15 @@ import { describe, expect, it } from 'vitest';
 const source = readFileSync(new URL('./MnemonicGrid.svelte', import.meta.url), 'utf8');
 
 describe('MnemonicGrid source', () => {
-	it('never truncates a recovery word', () => {
-		for (const banned of ['truncate', 'text-ellipsis', 'line-clamp', 'overflow-hidden']) {
+	it('never truncates or wraps a recovery word', () => {
+		for (const banned of ['truncate', 'text-ellipsis', 'line-clamp', 'overflow-hidden', 'break-all', 'break-words']) {
 			expect(source, banned).not.toContain(banned);
 		}
+		expect(source).toContain('whitespace-nowrap');
 	});
 
-	it('uses two columns on narrow phones, three from 420px, four from 640px', () => {
-		expect(source).toContain('grid-cols-2');
-		expect(source).toContain('min-[420px]:grid-cols-3');
-		expect(source).toContain('min-[640px]:grid-cols-4');
+	it('sizes columns from the grid box (auto-fill), not from viewport breakpoints', () => {
+		expect(source).toContain('auto-fill');
+		expect(source).not.toMatch(/min-\[\d+px\]:grid-cols/);
 	});
 });
