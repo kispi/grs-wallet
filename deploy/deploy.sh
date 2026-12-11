@@ -26,10 +26,19 @@ if [ -n "$(git status --porcelain)" ]; then
 	exit 1
 fi
 
-# Tag enforcement (deploy only tagged commits) is added in a later task.
-git fetch --quiet origin main
+git fetch --quiet --tags origin main
 if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
 	echo "error: HEAD is not origin/main; deploy only the merged main commit." >&2
+	exit 1
+fi
+
+# Only tagged releases are deployed, and the tag must already be on origin (the GitHub Release points at it).
+if ! TAG="$(git describe --exact-match --tags --match 'v*' HEAD 2>/dev/null)"; then
+	echo "error: HEAD has no v* tag; tag the release (git tag vX.Y.Z) before deploying." >&2
+	exit 1
+fi
+if [ "$(git ls-remote --tags origin "refs/tags/${TAG}^{}" "refs/tags/${TAG}" | awk 'END { print $1 }')" != "$(git rev-parse HEAD)" ]; then
+	echo "error: tag ${TAG} is not pushed to origin (or points elsewhere); push it first." >&2
 	exit 1
 fi
 
@@ -37,6 +46,8 @@ npm ci
 npm run test
 npm run check
 npm run build
+# build/release.json (commit, tag, SHA-256 of every file) and dist/ (single-file build + SHA256SUMS).
+npm run make-release
 
 # Upload order matters: a client that installs the new service worker mid-deploy precaches
 # everything it lists, so every file must already exist when the worker itself appears.
@@ -44,14 +55,17 @@ npm run build
 #    still open on the previous build keep loading their chunks.
 aws s3 sync build/_app/immutable/ "s3://${SITE_BUCKET}/_app/immutable/" \
 	--cache-control 'public,max-age=31536000,immutable'
-# 2. Everything else except HTML and the worker (icons, manifest, version.json).
+# 2. Everything else except HTML, the release declaration and the worker (icons, manifest, version.json).
 aws s3 sync build/ "s3://${SITE_BUCKET}/" \
-	--exclude '_app/immutable/*' --exclude '*.html' --exclude 'service-worker.js' \
+	--exclude '_app/immutable/*' --exclude '*.html' --exclude 'service-worker.js' --exclude 'release.json' \
 	--cache-control 'no-cache'
 # 3. HTML, so a page never references a bundle that is not uploaded yet.
 aws s3 sync build/ "s3://${SITE_BUCKET}/" --exclude '*' --include '*.html' \
 	--cache-control 'no-cache'
-# 4. The service worker last: it is what makes clients precache the new build.
+# 4. The release declaration, never cached: verifiers read it to learn what is deployed.
+aws s3 cp build/release.json "s3://${SITE_BUCKET}/release.json" \
+	--cache-control 'no-cache' --content-type 'application/json'
+# 5. The service worker last: it is what makes clients precache the new build.
 aws s3 cp build/service-worker.js "s3://${SITE_BUCKET}/service-worker.js" \
 	--cache-control 'no-cache' --content-type 'text/javascript'
 
@@ -66,9 +80,22 @@ for _ in 1 2 3 4 5 6; do
 	if curl -fsS "$base/" | grep -q '<title>' \
 		&& [ "$(curl -fsS -H 'Cache-Control: no-cache' "$base/_app/version.json" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')" = "$expected" ]; then
 		echo "deployed $(git rev-parse --short HEAD) to ${SITE_URL}"
-		exit 0
+		healthy=1
+		break
 	fi
 	sleep 5
 done
-echo "error: ${SITE_URL} does not serve build ${expected} after deploy." >&2
-exit 1
+if [ "${healthy:-0}" != 1 ]; then
+	echo "error: ${SITE_URL} does not serve build ${expected} after deploy." >&2
+	exit 1
+fi
+
+# Publish the release artifacts: the declaration and the single-file build with its checksum.
+if gh release view "$TAG" >/dev/null 2>&1; then
+	gh release upload "$TAG" build/release.json dist/* --clobber
+else
+	gh release create "$TAG" build/release.json dist/* --title "$TAG" --notes "Release $TAG. Verify it with: npm run verify-deployment"
+fi
+
+# Finally check the deployed site against a fresh build of this commit.
+npm run verify-deployment -- "${SITE_URL%/}"

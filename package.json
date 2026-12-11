@@ -1,8 +1,11 @@
 {
 	"name": "grs-wallet",
-	"version": "0.0.1",
+	"version": "0.1.0",
 	"private": true,
 	"type": "module",
+	"engines": {
+		"node": "24.19.0"
+	},
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build",
@@ -10,7 +13,9 @@
 		"test": "vitest run",
 		"check": "svelte-check --tsconfig ./tsconfig.json",
 		"deploy": "bash deploy/deploy.sh",
-		"prepare": "svelte-kit sync"
+		"prepare": "svelte-kit sync",
+		"make-release": "node scripts/make-release.mjs",
+		"verify-deployment": "node scripts/verify-deployment.mjs"
 	},
 	"dependencies": {
 		"@noble/curves": "^2.5.0",
