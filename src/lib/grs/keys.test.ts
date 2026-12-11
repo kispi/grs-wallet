@@ -2,6 +2,7 @@ import BIP32Factory from 'bip32';
 import { initEccLib, networks, payments } from 'groestlcoinjs-lib';
 import * as ecc from 'tiny-secp256k1';
 import { describe, expect, it } from 'vitest';
+import { TAPROOT_RECEIVE } from './params.js';
 import {
 	ACCOUNT_KINDS,
 	MnemonicError,
@@ -49,7 +50,9 @@ const POSITIONS: [0 | 1, number][] = [
 describe('kinds', () => {
 	it('lists kinds in order, receive excludes p2pkh', () => {
 		expect(ACCOUNT_KINDS).toEqual(['p2wpkh', 'p2tr', 'p2sh-p2wpkh', 'p2pkh']);
-		expect(RECEIVE_KINDS).toEqual(['p2wpkh', 'p2tr', 'p2sh-p2wpkh']);
+		expect(RECEIVE_KINDS).toEqual(
+			TAPROOT_RECEIVE ? ['p2wpkh', 'p2tr', 'p2sh-p2wpkh'] : ['p2wpkh', 'p2sh-p2wpkh']
+		);
 	});
 });
 
