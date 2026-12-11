@@ -191,3 +191,35 @@ test('no path reloads twice: automatic reload, then press and foreign change', (
 	vi.advanceTimersByTime(RELOAD_FALLBACK_MS * 3);
 	expect(reload).toHaveBeenCalledTimes(1);
 });
+
+test('Reload pressed, then a send starts: controllerchange does not reload, banner returns', () => {
+	midSession();
+	flow.installed('v2');
+	flow.press();
+	locked = true;
+	flow.controllerChanged();
+	expect(reload).not.toHaveBeenCalled();
+	expect(flow.state).toBe('ready');
+	vi.advanceTimersByTime(RELOAD_FALLBACK_MS * 2);
+	expect(reload).not.toHaveBeenCalled();
+	locked = false;
+	flow.press();
+	expect(reload).toHaveBeenCalledTimes(1);
+	flow.press();
+	expect(reload).toHaveBeenCalledTimes(1);
+});
+
+test('Reload pressed, then a send starts: the 3 s timer does not reload; later press reloads once', () => {
+	midSession();
+	flow.installed('v2');
+	flow.press();
+	locked = true;
+	vi.advanceTimersByTime(RELOAD_FALLBACK_MS);
+	expect(reload).not.toHaveBeenCalled();
+	expect(flow.state).toBe('ready');
+	locked = false;
+	flow.press();
+	flow.controllerChanged();
+	vi.advanceTimersByTime(RELOAD_FALLBACK_MS * 2);
+	expect(reload).toHaveBeenCalledTimes(1);
+});

@@ -6,7 +6,7 @@
 	const dialogs = new Map<string, HTMLElement>();
 
 	function focusables(root: HTMLElement): HTMLElement[] {
-		return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest('[inert]'));
+		return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest('[inert]') && el.getClientRects().length > 0);
 	}
 
 	/** Moves focus into the dialog, labels it from its title, and gives focus back to the opener on close. */
@@ -144,6 +144,14 @@
 		drag.samples = [...drag.samples, { y: e.clientY, t: e.timeStamp }].filter((s) => e.timeStamp - s.t <= 100);
 		drag.shown = sheetOffset(dy, dismissable(drag.id));
 	}
+	/** The pointer was taken away (capture lost without an up): never leave a half drag behind. */
+	function dragLost(e: PointerEvent) {
+		if (drag && !drag.settling && e.pointerId === drag.pointerId) drag = null;
+	}
+	// The sheet closed or another one stacked on it mid-drag (Back, Escape, programmatic close): no up event will come.
+	$effect(() => {
+		if (drag && top?.id !== drag.id) drag = null;
+	});
 	function dragEnd(e: PointerEvent) {
 		if (!drag || drag.settling || e.pointerId !== drag.pointerId) return;
 		const d = drag;
@@ -227,6 +235,7 @@
 				onpointermove={isTop ? dragMove : undefined}
 				onpointerup={isTop ? dragEnd : undefined}
 				onpointercancel={isTop ? dragEnd : undefined}
+				onlostpointercapture={isTop ? dragLost : undefined}
 				role="presentation"
 			>
 				<button

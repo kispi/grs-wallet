@@ -42,6 +42,12 @@ export class UpdateFlow {
 		if (this.timer) clearTimeout(this.timer);
 		this.timer = null;
 		if (this.reloaded) return;
+		if (this.deps.locked()) {
+			// A send started after Reload was pressed: never reload under it. Back to the banner, so Reload can be pressed again.
+			this.state = 'ready';
+			this.deps.onChange?.(this.state);
+			return;
+		}
 		this.reloaded = true;
 		this.deps.reload();
 	}
@@ -90,8 +96,8 @@ export class UpdateFlow {
 			return this.autoFailed();
 		}
 		if (this.state === 'idle' && this.deps.pristine()) return this.reloadOnce();
+		this.waiting = false;
 		if (this.move('controllerchange')) this.reloadOnce();
-		else this.waiting = false;
 	}
 
 	/** The explicit Reload press. */
