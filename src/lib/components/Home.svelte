@@ -7,6 +7,7 @@
 	import ModalReceive from '#lib/components/modals/ModalReceive.svelte';
 	import ModalTxDetail from '#lib/components/modals/ModalTxDetail.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import MarkHalo from '#lib/components/ui/MarkHalo.svelte';
 
 	interface Props {
 		/** Opens the send sheet; Task 14 supplies it. */
@@ -20,6 +21,7 @@
 
 	const snapshot = $derived(wallet.snapshot);
 	const balance = $derived(snapshot?.confirmed ?? 0n);
+	const balanceText = $derived(i18n.amount(balance));
 	const pending = $derived(snapshot?.pending ?? 0n);
 	const history = $derived(snapshot?.history ?? []);
 
@@ -68,15 +70,15 @@
 	</header>
 
 	<section
-		class="hud cut flex shrink-0 flex-col items-center gap-1 rounded-sm px-4 pt-9 pb-7 text-center"
+		class="hud cut flex shrink-0 flex-col items-center gap-0.5 rounded-sm px-4 pt-7 pb-6 text-center"
 		aria-label={i18n.t('home.balance')}
 	>
-		<span class="ticks absolute inset-x-4 top-3 h-1.5 opacity-70" aria-hidden="true"></span>
-		<p
-			class="num animate-rise-in text-[clamp(2rem,10.5vw,3.25rem)] leading-tight font-medium break-all [text-shadow:var(--glow-text)]"
-			data-testid="balance"
-		>{i18n.amount(balance)}</p>
-		<p class="text-base font-semibold tracking-[0.4em] text-accent">GRS</p>
+		<span class="ticks absolute inset-x-4 top-3 h-1.5 opacity-60" aria-hidden="true"></span>
+		<MarkHalo class="mb-2 size-16" ticks={false} />
+		<div class="fit-box">
+			<p class="num fit-num animate-rise-in leading-tight font-medium [text-shadow:var(--glow-text)]" style:--n={balanceText.length} data-testid="balance">{balanceText}</p>
+		</div>
+		<p class="pl-[0.4em] text-sm font-semibold tracking-[0.4em] text-accent">GRS</p>
 		{#if pending > 0n}
 			<p class="num mt-2 text-sm tracking-normal text-muted">{i18n.t('home.receiving')} {'+' + i18n.amount(pending)} GRS</p>
 		{/if}
@@ -99,14 +101,16 @@
 					<li>
 						<button
 							type="button"
-							class="flex min-h-16 w-full items-center gap-4 rounded-md px-2 text-left transition-colors active:bg-accent-soft"
+							class="flex min-h-16 w-full items-center gap-4 rounded-md px-2 text-left transition-colors hover:bg-accent-soft/60 focus-visible:outline-offset-[-2px] active:bg-accent-soft"
 							onclick={() => detail(item)}
 						>
 							<span
-								class="inline-flex size-10 shrink-0 items-center justify-center rounded-md border {view.direction ===
+								class="inline-flex size-10 shrink-0 items-center justify-center rounded-md border {view.status.kind === 'pending' ? 'border-dashed' : ''} {view.direction ===
 								'in'
-									? 'border-accent/50 bg-accent-soft text-success'
-									: 'border-line-strong/60 bg-surface-2 text-muted'}"
+									? 'border-success/45 bg-success/10 text-success'
+									: view.direction === 'out'
+										? 'border-accent/45 bg-accent-soft text-accent'
+										: 'border-line-strong/60 bg-surface-2 text-muted'}"
 								aria-hidden="true"
 							>
 								<svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square">
@@ -120,10 +124,12 @@
 								</svg>
 							</span>
 							<span class="flex min-w-0 flex-1 flex-col">
-								<span class="num text-lg font-medium {view.direction === 'in' ? 'text-success' : ''}">
-									{#if view.direction !== 'none'}<span class="sr-only"
-											>{view.direction === 'in' ? i18n.t('home.received') : i18n.t('home.sent')}
-										</span>{/if}{view.sign}{i18n.amount(item.delta)} GRS
+								<span class="fit-box block">
+									<span class="num fit-num block font-medium [--fit-max:1.125rem] {view.direction === 'in' ? 'text-success' : ''}" style:--n={(view.sign + i18n.amount(item.delta)).length + 4}>
+										{#if view.direction !== 'none'}<span class="sr-only"
+												>{view.direction === 'in' ? i18n.t('home.received') : i18n.t('home.sent')}
+											</span>{/if}{view.sign}{i18n.amount(item.delta)} GRS
+									</span>
 								</span>
 								{#if view.status.kind === 'pending'}
 									<span class="flex items-center gap-2 text-sm font-medium text-warning">

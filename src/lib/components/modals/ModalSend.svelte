@@ -2,6 +2,7 @@
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { backStack } from '#lib/backStack.js';
 	import { i18n } from '#lib/i18n.svelte.js';
+	import { groupDigits } from '#lib/grs/amount.js';
 	import { parsePaymentText } from '#lib/grs/uri.js';
 	import { modal } from '#lib/modal.svelte.js';
 	import { toast } from '#lib/toast.svelte.js';
@@ -100,7 +101,8 @@
 	/** Zero or empty is just "not typed yet"; only a real but unusable number is an error. */
 	const amountError = $derived(form.errors.amount && /[1-9]/.test(amountText) ? i18n.error(form.errors.amount) : '');
 	const warnings = $derived(draft ? feeWarnings({ amount: draft.amount, fee: draft.fee, feeRate: form.feeRate }) : []);
-	const shownAmount = $derived(isMax ? (draft ? i18n.amount(draft.amount) : '…') : amountText || '0');
+	/** What the amount line shows: grouped in threes for reading; `amountText` itself stays plain for parsing. */
+	const shownAmount = $derived(isMax ? (draft ? i18n.amount(draft.amount) : '…') : groupDigits(amountText || '0'));
 	const available = $derived(i18n.amount(wallet.snapshot?.confirmed ?? 0n));
 
 	function accept(text: string): boolean {
@@ -307,7 +309,7 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="flex flex-col gap-1.5 [@media(min-height:700px)]:gap-3 [@media(min-height:760px)]:gap-4">
+<div class="flex flex-col gap-1 [@media(min-height:601px)]:gap-1.5 [@media(min-height:700px)]:gap-3 [@media(min-height:760px)]:gap-4">
 	{#if step === 'recipient'}
 		<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="text-2xl font-bold tracking-tight outline-none">{i18n.t('send.title')}</h2>
 
@@ -357,8 +359,10 @@
 		</div>
 
 		<div class="flex flex-col items-center gap-1 text-center">
-			<p class="num text-4xl font-medium break-all [text-shadow:var(--glow-text)] max-[700px]:text-3xl max-[600px]:text-2xl" data-testid="amount" aria-live="polite" aria-atomic="true">{shownAmount}</p>
-			<p class="text-xl font-semibold tracking-[0.4em] text-accent max-[700px]:text-base">GRS</p>
+			<div class="fit-box">
+				<p class="num fit-num text-center leading-none font-medium [@media(min-height:601px)]:leading-tight [--fit-max:1.5rem] [text-shadow:var(--glow-text)] [@media(min-height:601px)]:[--fit-max:1.875rem] [@media(min-height:701px)]:[--fit-max:2.25rem]" style:--n={shownAmount.length} data-testid="amount" aria-live="polite" aria-atomic="true">{shownAmount}</p>
+			</div>
+			<p class="pl-[0.4em] text-sm font-semibold tracking-[0.4em] text-accent [@media(min-height:601px)]:text-base [@media(min-height:701px)]:text-xl">GRS</p>
 			<p class="text-base text-muted max-[700px]:text-sm" role="status">
 				{#if draft}
 					{i18n.t('send.feeApprox', { fee: i18n.amount(draft.fee) })}
@@ -425,13 +429,15 @@
 			</div>
 			<div class="flex flex-col gap-1">
 				<dt class="tx-label">{i18n.t('send.amount')}</dt>
-				<dd class="num text-3xl font-medium [text-shadow:var(--glow-text)]" data-testid="confirm-amount">{i18n.amount(draft.amount)} GRS</dd>
+				<dd class="fit-box">
+					<span class="num fit-num block font-medium [--fit-max:1.875rem] [text-shadow:var(--glow-text)]" style:--n={i18n.amount(draft.amount).length + 4} data-testid="confirm-amount">{i18n.amount(draft.amount)} GRS</span>
+				</dd>
 			</div>
-			<div class="flex items-baseline justify-between gap-3">
+			<div class="flex flex-wrap items-baseline justify-between gap-x-3">
 				<dt class="tx-label">{i18n.t('send.fee')}</dt>
 				<dd class="num text-lg" data-testid="fee">{i18n.amount(draft.fee)} GRS</dd>
 			</div>
-			<div class="flex items-baseline justify-between gap-3 border-t border-line pt-3">
+			<div class="flex flex-wrap items-baseline justify-between gap-x-3 border-t border-line pt-3">
 				<dt class="tx-label">{i18n.t('send.total')}</dt>
 				<dd class="num text-lg font-semibold" data-testid="total">{i18n.amount(draft.total)} GRS</dd>
 			</div>

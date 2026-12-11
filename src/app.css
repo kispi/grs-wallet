@@ -1,59 +1,61 @@
 @import 'tailwindcss';
 
 /*
- * Cybernetic teal. One signature colour (a deep-sea teal), a blue-black ground with a teal cast, hairline borders and
+ * Cybernetic Groestlcoin blue. One signature colour family sampled from the logo (#00a0d2 to #00689a), a blue-black ground, hairline borders and
  * glow only where it marks the action or the money. Light by default, dark via the OS setting; both follow the same
  * identity. Every text pair is checked for WCAG AA (4.5:1; the large balance clears 3:1 by a wide margin).
  */
 :root {
 	color-scheme: light dark;
-	--bg: #eaf4f4;
+	--bg: #e9f2f8;
 	--surface: #ffffff;
-	--surface-2: #f4fafa;
-	--fg: #08202a;
-	--muted: #455f69;
-	--line: #c3dadc;
-	--line-strong: #7fb5b8;
-	--accent: #006f73;
+	--surface-2: #f3f9fc;
+	--fg: #07202e;
+	--muted: #44606f;
+	--line: #c2d7e3;
+	--line-strong: #6aa5c3;
+	--accent: #00699e;
 	--accent-fg: #ffffff;
-	--accent-soft: #d6eeee;
+	--accent-soft: #d4ebf7;
 	--danger: #b42318;
 	--danger-fg: #ffffff;
 	--success: #0a6b4b;
 	--warning: #8a5200;
-	--scrim: rgb(5 24 30 / 0.55);
-	/* Light theme: no neon, a soft teal lift instead of a glow. */
-	--glow: 0 6px 18px -6px rgb(0 111 115 / 0.45);
+	--scrim: rgb(4 20 32 / 0.55);
+	/* Light theme: no neon, a soft blue lift instead of a glow. */
+	--glow: 0 6px 18px -6px rgb(0 105 158 / 0.4);
 	--glow-text: none;
-	--sheet-shadow: 0 -10px 40px -12px rgb(0 80 85 / 0.35);
-	--grid: rgb(0 111 115 / 0.07);
-	--halo: rgb(0 160 160 / 0.16);
+	--sheet-shadow: 0 -10px 40px -12px rgb(0 70 110 / 0.3);
+	--grid: rgb(0 105 158 / 0.07);
+	--halo: rgb(0 140 210 / 0.15);
+	--mark-glow: 0 3px 8px rgb(0 105 158 / 0.28);
 	--mono:
 		ui-monospace, 'SF Mono', SFMono-Regular, 'Cascadia Mono', Menlo, Consolas, 'Liberation Mono', monospace;
 }
 
 @media (prefers-color-scheme: dark) {
 	:root {
-		--bg: #050b10;
-		--surface: #0a151c;
-		--surface-2: #0f1e27;
-		--fg: #e4f3f3;
-		--muted: #86a2ab;
-		--line: #17313b;
-		--line-strong: #1f6f78;
-		--accent: #1dc8c8;
-		--accent-fg: #021416;
-		--accent-soft: #0a2b31;
+		--bg: #040d15;
+		--surface: #08151f;
+		--surface-2: #0c1e2b;
+		--fg: #e2f1f8;
+		--muted: #86a5b6;
+		--line: #12303f;
+		--line-strong: #1d6486;
+		--accent: #2bbdf0;
+		--accent-fg: #021019;
+		--accent-soft: #08283b;
 		--danger: #ff7a72;
 		--danger-fg: #1a0705;
 		--success: #47e0a4;
 		--warning: #f4b85a;
-		--scrim: rgb(2 8 12 / 0.72);
-		--glow: 0 0 22px -2px rgb(29 200 200 / 0.42), 0 0 0 1px rgb(29 200 200 / 0.55);
-		--glow-text: 0 0 22px rgb(29 200 200 / 0.26);
-		--sheet-shadow: 0 -14px 48px -16px rgb(29 200 200 / 0.28);
-		--grid: rgb(29 200 200 / 0.055);
-		--halo: rgb(29 200 200 / 0.12);
+		--scrim: rgb(2 8 14 / 0.72);
+		--glow: 0 0 20px -4px rgb(43 189 240 / 0.4), 0 0 0 1px rgb(43 189 240 / 0.5);
+		--glow-text: 0 0 22px rgb(43 189 240 / 0.24);
+		--sheet-shadow: 0 -14px 48px -16px rgb(43 189 240 / 0.26);
+		--grid: rgb(43 189 240 / 0.05);
+		--halo: rgb(43 189 240 / 0.11);
+		--mark-glow: 0 0 14px rgb(43 189 240 / 0.45);
 	}
 }
 
@@ -89,7 +91,7 @@
 		font-size: 1.0625rem;
 		line-height: 1.5;
 	}
-	/* Backdrop: a teal halo at the top and a faint blueprint grid that fades out downwards. Pure CSS. */
+	/* Backdrop: a blue halo at the top and a faint blueprint grid that fades out downwards. Pure CSS. */
 	body::before {
 		content: '';
 		position: fixed;
@@ -106,6 +108,33 @@
 	:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: 3px;
+	}
+	/* Pointer cursor on everything that acts, in one place so a new control cannot forget it. */
+	button,
+	a[href],
+	[role='button'],
+	summary,
+	label[for],
+	label:has(input[type='checkbox'], input[type='radio']),
+	select,
+	input[type='checkbox'],
+	input[type='radio'],
+	[data-sheet-handle] {
+		cursor: pointer;
+	}
+	:is(button, [role='button'], select, input, textarea):disabled,
+	[aria-disabled='true'],
+	:is(label:has(input:disabled)) {
+		cursor: not-allowed;
+	}
+	/* The drag strip above a sheet: open hand while it can be grabbed, closed hand while it moves. */
+	[data-sheet-strip],
+	[data-sheet-strip] [data-sheet-handle] {
+		cursor: grab;
+	}
+	[data-sheet-strip]:active,
+	[data-sheet-strip]:active [data-sheet-handle] {
+		cursor: grabbing;
 	}
 	::selection {
 		background: var(--accent);
@@ -125,7 +154,8 @@
 	}
 	.tx-label:lang(ko) {
 		font-size: 0.8125rem;
-		letter-spacing: 0.04em;
+		letter-spacing: 0;
+		text-transform: none;
 	}
 	/* Button caption. */
 	.tx-btn {
@@ -133,13 +163,34 @@
 		text-transform: uppercase;
 	}
 	.tx-btn:lang(ko) {
-		letter-spacing: 0.02em;
+		letter-spacing: 0;
+		text-transform: none;
+	}
+	/* Korean wraps between words, never inside one, and takes no tracking. */
+	:lang(ko) {
+		word-break: keep-all;
+		overflow-wrap: break-word;
+	}
+	:is(h1, h2, h3):lang(ko) {
+		letter-spacing: 0;
 	}
 	/* Numerals: monospaced, tabular. */
 	.num {
 		font-family: var(--mono);
 		font-variant-numeric: tabular-nums;
 		letter-spacing: -0.02em;
+	}
+	/* Big numbers shrink to fit their box instead of wrapping: the wrapper is the size container, --n the character count. */
+	.fit-box {
+		container-type: inline-size;
+		width: 100%;
+	}
+	.fit-num {
+		font-size: clamp(0.75rem, calc(100cqw / (var(--n, 8) * 0.62)), var(--fit-max, 3.25rem));
+		white-space: nowrap;
+	}
+	.mark-glow {
+		filter: drop-shadow(var(--mark-glow));
 	}
 	/* A hairline panel; `cut` clips its top-right corner and draws the diagonal as a luminous line. */
 	.hud {
@@ -274,6 +325,9 @@
 }
 @utility animate-orbit {
 	animation: orbit 60s linear infinite;
+}
+@utility animate-sweep {
+	animation: orbit 10s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

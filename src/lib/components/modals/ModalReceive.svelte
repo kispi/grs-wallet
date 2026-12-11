@@ -55,7 +55,7 @@
 		disabled={blocked}
 		onclick={copyAddress}
 	>
-		<Qr text={uri} label={i18n.t('receive.qr')} />
+		<Qr text={uri} label={i18n.t('receive.qr')} mark />
 	</button>
 
 	{#if blocked}

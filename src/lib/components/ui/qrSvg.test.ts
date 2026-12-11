@@ -40,4 +40,27 @@ describe('qrSvg', () => {
 		expect(svg).toContain('<rect');
 		expect(svg).not.toMatch(/<script|href/);
 	});
+
+	test('with the centre mark: still black modules on white, and it decodes even if the mark scans as solid black', () => {
+		const text = `https://wallet.example/pay#groestlcoin:grs1p${'q'.repeat(58)}?amount=12345.12345678`;
+		const svg = qrSvg(text, { mark: true });
+		expect(svg).toContain('<rect x=');
+		expect(svg).not.toMatch(/<script|href/);
+		const { width, data } = rasterize(svg);
+		const rect = /<rect x="([\d.]+)" y="[\d.]+" width="(\d+)"/.exec(svg)!;
+		const [edge, plate] = [Number(rect[1]), Number(rect[2])];
+		const c = width / 2;
+		const r = ((plate - 2) / 2) * SCALE;
+		for (let y = 0; y < width; y++)
+			for (let x = 0; x < width; x++) {
+				const inPlate = x >= edge * SCALE && x < (edge + plate) * SCALE && y >= edge * SCALE && y < (edge + plate) * SCALE;
+				if (!inPlate) continue;
+				const dark = (x - c) ** 2 + (y - c) ** 2 <= r * r;
+				const i = (y * width + x) * 4;
+				data[i] = data[i + 1] = data[i + 2] = dark ? 0 : 255;
+			}
+		expect(decodeQR({ width, height: width, data })).toBe(text);
+		// The plate must stay a small part of the code: under 5% of its area.
+		expect((plate * plate) / (width / SCALE - 8) ** 2).toBeLessThan(0.05);
+	});
 });
