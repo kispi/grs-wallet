@@ -186,3 +186,14 @@ test('a modal that opens and closes mid-navigation causes no push and no back', 
 	flush();
 	expect(calls).toEqual([]);
 });
+
+test('Back on a locked modal: the provider keeps it and the layer entry is pushed again', () => {
+	h.onStackChange(1);
+	expect(h.onPop()).toBe('close-top'); // the provider decides the top is locked and does not close it
+	h.onStackChange(1); // ...so it re-syncs with the unchanged stack
+	expect(calls).toEqual(['push', 'push']);
+	expect(h.onPop()).toBe('close-top'); // the next Back is again a Back press, not ignored
+	h.onStackChange(0);
+	flush();
+	expect(calls).toEqual(['push', 'push']); // no stray history.back() once it closes for real
+});

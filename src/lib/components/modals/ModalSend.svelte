@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, untrack } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { i18n } from '#lib/i18n.svelte.js';
 	import { parsePaymentText } from '#lib/grs/uri.js';
 	import { modal } from '#lib/modal.svelte.js';
@@ -13,6 +13,7 @@
 	import QrScanner from '#lib/components/ui/QrScanner.svelte';
 	import { groupAddress } from './groupAddress.js';
 	import {
+		createPreparer,
 		entryStep,
 		keyFromEvent,
 		keypadPress,
@@ -22,7 +23,11 @@
 		type SendStep
 	} from './sendForm.js';
 
-	let { initial, close }: { initial?: Payment; close: (value?: unknown) => void } = $props();
+	let {
+		initial,
+		close,
+		setLocked
+	}: { initial?: Payment; close: (value?: unknown) => void; setLocked: (locked: boolean) => void } = $props();
 
 	const PREPARE_DELAY_MS = 300;
 	/** How long a bad QR code stays on screen before the camera looks again. */
@@ -54,13 +59,29 @@
 	let prepareError = $state('');
 	/** Carried over from the confirm step (e.g. the wallet changed) until the person edits the amount. */
 	let notice = $state('');
-	let prepareRun = 0;
 
 	// Confirm step.
 	let sending = $state(false);
 	let sendError = $state('');
 
-	onDestroy(() => clearTimeout(rescanTimer));
+	/** False once the sheet is gone; an outcome that arrives then is shown in an alert instead of being lost. */
+	let alive = true;
+	onDestroy(() => {
+		alive = false;
+		clearTimeout(rescanTimer);
+	});
+
+	let titleEl = $state<HTMLElement>();
+	let stepMounted = false;
+	// Each step is a new screen: move focus to its title so screen readers announce it.
+	$effect(() => {
+		void step;
+		if (!stepMounted) {
+			stepMounted = true; // the sheet's first step is focused by the modal layer
+			return;
+		}
+		void tick().then(() => titleEl?.focus());
+	});
 
 	const form = $derived(validateSendForm({ addressText: address, amountText, isMax, feeRateText }));
 	const connected = $derived(wallet.connection === 'connected');
@@ -156,6 +177,26 @@
 		press(key);
 	}
 
+	const preparer = createPreparer<
+		{ destination: string; amount: bigint | 'max'; feeRate: number | undefined },
+		Draft
+	>({
+		delayMs: PREPARE_DELAY_MS,
+		prepare: (input) => wallet.prepareSend(input),
+		onBusy: (busy) => (preparing = busy),
+		onResult: (d) => {
+			draft = d;
+			if (autoAdvance) {
+				autoAdvance = false;
+				step = 'confirm';
+			}
+		},
+		onError: (e) => {
+			prepareError = i18n.error(e);
+			autoAdvance = false;
+		}
+	});
+
 	// Prepare the payment whenever the amount step's inputs settle; the result drives errors, fee and "Next".
 	$effect(() => {
 		if (step !== 'amount') return;
@@ -163,32 +204,11 @@
 		draft = null;
 		prepareError = '';
 		if (errors.address || errors.amount || errors.feeRate || destination === undefined || amount === undefined) {
-			preparing = false;
+			preparer.cancel();
 			return;
 		}
-		preparing = true;
-		const run = ++prepareRun;
-		const timer = setTimeout(async () => {
-			try {
-				const d = await wallet.prepareSend({ destination, amount, feeRate });
-				if (run !== prepareRun) return;
-				draft = d;
-				if (autoAdvance) {
-					autoAdvance = false;
-					step = 'confirm';
-				}
-			} catch (e) {
-				if (run !== prepareRun) return;
-				prepareError = i18n.error(e);
-				autoAdvance = false;
-			} finally {
-				if (run === prepareRun) preparing = false;
-			}
-		}, PREPARE_DELAY_MS);
-		return () => {
-			clearTimeout(timer);
-			prepareRun++;
-		};
+		preparer.request({ destination, amount, feeRate });
+		return () => preparer.cancel();
 	});
 
 	const codeOf = (e: unknown): string =>
@@ -205,8 +225,14 @@
 		const current = draft;
 		if (!current || sending) return;
 		sending = true;
+		setLocked(true); // Escape, Back and drag must not close the sheet while the outcome is unknown
 		sendError = '';
 		let message: string | undefined;
+		/** Shows a failure in the sheet, or in an alert when the sheet is already gone. */
+		const report = (text: string) => {
+			if (alive) sendError = text;
+			else void modal.alert(text);
+		};
 		try {
 			for (;;) {
 				const password = await modal.password({ message });
@@ -223,19 +249,22 @@
 						continue;
 					}
 					if (outcome === 'amount') {
-						notice = i18n.error(e);
-						step = 'amount';
+						if (alive) {
+							notice = i18n.error(e);
+							step = 'amount';
+						} else void modal.alert(i18n.error(e));
 					} else if (outcome === 'close') {
 						close();
 						void modal.alert(i18n.error(e));
 					} else {
-						sendError = failureText(e);
+						report(failureText(e));
 					}
 					return;
 				}
 			}
 		} finally {
 			sending = false;
+			setLocked(false);
 		}
 	}
 </script>
@@ -244,7 +273,7 @@
 
 <div class="flex flex-col gap-4">
 	{#if step === 'recipient'}
-		<h2 data-modal-title class="text-2xl font-bold">{i18n.t('send.title')}</h2>
+		<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="text-2xl font-bold outline-none">{i18n.t('send.title')}</h2>
 
 		{#if cameraError}
 			<p class="rounded-2xl bg-line/40 p-4 text-lg text-muted" role="status">{i18n.error(cameraError)}</p>
@@ -279,7 +308,7 @@
 		<Button variant="ghost" onclick={() => close()}>{i18n.t('common.cancel')}</Button>
 	{:else if step === 'amount'}
 		<div class="flex items-center justify-between gap-3">
-			<h2 data-modal-title class="text-2xl font-bold">{i18n.t('send.amount')}</h2>
+			<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="text-2xl font-bold outline-none">{i18n.t('send.amount')}</h2>
 			<button
 				type="button"
 				class="-mr-2 flex min-h-12 items-center gap-2 rounded-xl px-2 text-base text-muted active:bg-line/60"
@@ -291,7 +320,7 @@
 		</div>
 
 		<div class="flex flex-col items-center gap-1 py-2 text-center">
-			<p class="text-5xl font-bold tabular-nums break-all" data-testid="amount">{shownAmount}</p>
+			<p class="text-5xl font-bold tabular-nums break-all" data-testid="amount" aria-live="polite" aria-atomic="true">{shownAmount}</p>
 			<p class="text-xl font-medium text-muted">GRS</p>
 			<p class="text-base text-muted" role="status">
 				{#if draft}
@@ -339,7 +368,7 @@
 		<Button disabled={!canNext} onclick={() => (step = 'confirm')}>{i18n.t('common.next')}</Button>
 		<Button variant="ghost" onclick={() => close()}>{i18n.t('common.cancel')}</Button>
 	{:else if draft}
-		<h2 data-modal-title class="text-2xl font-bold">{i18n.t('send.review')}</h2>
+		<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="text-2xl font-bold outline-none">{i18n.t('send.review')}</h2>
 
 		<dl class="flex flex-col gap-4">
 			<div class="flex flex-col gap-1">

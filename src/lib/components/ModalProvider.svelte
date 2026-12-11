@@ -30,7 +30,7 @@
 
 <script lang="ts">
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
-	import { modal, shouldCloseSheet } from '#lib/modal.svelte.js';
+	import { mayDismiss, modal, shouldCloseSheet } from '#lib/modal.svelte.js';
 	import { createModalHistory } from '#lib/modalHistory.js';
 
 	const top = $derived(modal.stack.at(-1));
@@ -72,7 +72,13 @@
 	});
 
 	function onPopState() {
-		if (history_.onPop() === 'close-top') top?.resolve(undefined);
+		if (history_.onPop() !== 'close-top') return;
+		if (top && !mayDismiss('back', top)) {
+			// Locked: keep the modal and put the layer's history entry back, so Back has nothing left to undo.
+			history_.onStackChange(modal.stack.length);
+			return;
+		}
+		top?.resolve(undefined);
 	}
 
 	// Lock page scroll behind the overlay.
@@ -86,9 +92,8 @@
 	function onKeydown(e: KeyboardEvent) {
 		if (!top) return;
 		if (e.key === 'Escape') {
-			if (top.options.preventCloseOnEscape) return;
 			e.preventDefault();
-			top.resolve(undefined);
+			if (mayDismiss('escape', top)) top.resolve(undefined);
 			return;
 		}
 		if (e.key !== 'Tab') return;
@@ -113,7 +118,7 @@
 	}
 
 	function onBackdrop() {
-		if (top && !top.options.preventCloseOnClickBackdrop) top.resolve(undefined);
+		if (top && mayDismiss('backdrop', top)) top.resolve(undefined);
 	}
 
 	// Bottom-sheet drag on the handle.
@@ -131,7 +136,7 @@
 		const { id, dy } = drag;
 		drag = null;
 		const entry = modal.stack.find((m) => m.id === id);
-		if (entry && shouldCloseSheet(dy, entry.options)) modal.close(id);
+		if (entry && shouldCloseSheet(dy, entry)) modal.close(id);
 	}
 </script>
 
@@ -140,7 +145,7 @@
 {#each modal.stack as entry, i (entry.id)}
 	{@const Body = entry.component}
 	{@const isTop = i === modal.stack.length - 1}
-	{@const draggable = !entry.options.preventCloseOnClickBackdrop}
+	{@const draggable = mayDismiss('drag', entry)}
 	<div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6" inert={!isTop}>
 		<button
 			type="button"
@@ -170,7 +175,7 @@
 				<span class="h-1.5 w-10 rounded-full bg-line"></span>
 			</div>
 			<div class="p-6 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pt-6 sm:pb-6">
-				<Body {...entry.props} close={entry.resolve} />
+				<Body {...entry.props} close={entry.resolve} setLocked={(v: boolean) => modal.setLocked(entry.id, v)} />
 			</div>
 		</div>
 	</div>

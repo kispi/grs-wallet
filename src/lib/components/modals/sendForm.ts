@@ -107,3 +107,48 @@ export function sendFailureOutcome(code: string): FailureOutcome {
 			return 'stay';
 	}
 }
+
+export interface Preparer<I> {
+	/** Starts (or restarts) the countdown; an earlier unfinished request is dropped. */
+	request(input: I): void;
+	/** Drops the pending request and any answer still in flight. */
+	cancel(): void;
+}
+
+/**
+ * Debounces `prepare` and delivers only the answer to the latest request: a slower earlier answer, or one that
+ * arrives after `cancel`, is discarded.
+ */
+export function createPreparer<I, R>(opts: {
+	delayMs: number;
+	prepare: (input: I) => Promise<R>;
+	onBusy: (busy: boolean) => void;
+	onResult: (result: R) => void;
+	onError: (error: unknown) => void;
+}): Preparer<I> {
+	let run = 0;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const cancel = () => {
+		clearTimeout(timer);
+		run++;
+		opts.onBusy(false);
+	};
+	return {
+		cancel,
+		request(input) {
+			clearTimeout(timer);
+			const mine = ++run;
+			opts.onBusy(true);
+			timer = setTimeout(async () => {
+				try {
+					const result = await opts.prepare(input);
+					if (mine === run) opts.onResult(result);
+				} catch (e) {
+					if (mine === run) opts.onError(e);
+				} finally {
+					if (mine === run) opts.onBusy(false);
+				}
+			}, opts.delayMs);
+		}
+	};
+}

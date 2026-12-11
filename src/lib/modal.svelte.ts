@@ -14,15 +14,28 @@ export interface ModalEntry {
 	component: Component<any>;
 	props: Record<string, unknown>;
 	options: ModalOptions;
+	/** While true nothing but the component itself may close it (e.g. a payment is being sent). */
+	locked: boolean;
 	resolve(value: unknown): void;
 }
 
 /** A bottom sheet dragged down further than this many pixels closes. */
 export const DRAG_CLOSE_PX = 80;
 
+export type DismissVia = 'backdrop' | 'escape' | 'drag' | 'back';
+
+/** Whether a user dismissal may close a modal. A locked modal ignores all of them, Back included. */
+export function mayDismiss(via: DismissVia, modal: { locked: boolean; options: ModalOptions }): boolean {
+	if (modal.locked) return false;
+	if (via === 'escape') return !modal.options.preventCloseOnEscape;
+	if (via === 'back') return true;
+	return !modal.options.preventCloseOnClickBackdrop;
+}
+
 /** Whether releasing a sheet dragged down by `dy` pixels should dismiss it. */
-export function shouldCloseSheet(dy: number, options: ModalOptions): boolean {
-	return dy > DRAG_CLOSE_PX && !options.preventCloseOnClickBackdrop;
+export function shouldCloseSheet(dy: number, modal: { locked?: boolean; options: ModalOptions } | ModalOptions): boolean {
+	const m = 'options' in modal ? modal : { options: modal };
+	return dy > DRAG_CLOSE_PX && mayDismiss('drag', { locked: m.locked ?? false, options: m.options });
 }
 
 let counter = 0;
@@ -45,7 +58,7 @@ class Modals {
 				this.stack.splice(i, 1);
 				done(value as T | undefined);
 			};
-			this.stack.push({ id, component, props, options, resolve });
+			this.stack.push({ id, component, props, options, locked: false, resolve });
 		});
 	}
 
@@ -67,6 +80,11 @@ class Modals {
 	async password(options: { title?: string; message?: string } = {}): Promise<string | null> {
 		const v = await this.show(ModalPassword, options, { preventCloseOnClickBackdrop: true });
 		return typeof v === 'string' ? v : null;
+	}
+
+	setLocked(id: string, locked: boolean): void {
+		const entry = this.stack.find((m) => m.id === id);
+		if (entry) entry.locked = locked;
 	}
 
 	close(id: string): void {
