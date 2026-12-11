@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest';
-import { DRAG_CLOSE_PX, modal } from '#lib/modal.svelte.js';
+import { DRAG_CLOSE_PX, modal, shouldCloseSheet } from '#lib/modal.svelte.js';
 
 // Stand-in component: the stack only stores it, nothing renders in the node test environment.
 const Dummy = (() => {}) as never;
@@ -105,6 +105,10 @@ test('alert accepts a string or an object and resolves void', async () => {
 	await expect(b).resolves.toBeUndefined();
 });
 
-test('a sheet closes after being dragged down more than 80px', () => {
+test('a sheet closes only when dragged past 80px, and never for prevent-close modals', () => {
 	expect(DRAG_CLOSE_PX).toBe(80);
+	expect(shouldCloseSheet(79, {})).toBe(false);
+	expect(shouldCloseSheet(80, {})).toBe(false);
+	expect(shouldCloseSheet(81, {})).toBe(true);
+	expect(shouldCloseSheet(500, { preventCloseOnClickBackdrop: true })).toBe(false);
 });

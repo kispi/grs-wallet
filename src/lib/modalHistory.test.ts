@@ -103,3 +103,43 @@ test('reopening after a completed back pushes a fresh entry', () => {
 	h.onStackChange(1);
 	expect(calls).toEqual(['push', 'back', 'push']);
 });
+
+test('a navigation while a back is scheduled cancels it', () => {
+	h.onStackChange(1);
+	h.onStackChange(0);
+	h.onNavigated();
+	flush();
+	expect(calls).toEqual(['push']);
+	expect(h.onPop()).toBe('ignore');
+});
+
+test('a navigation with a modal still open re-pushes once and a later close backs once', () => {
+	h.onStackChange(1);
+	h.onNavigated();
+	h.onStackChange(1);
+	expect(calls).toEqual(['push', 'push']);
+	h.onStackChange(0);
+	flush();
+	expect(calls).toEqual(['push', 'push', 'back']);
+});
+
+test('a navigation without a layer is a no-op', () => {
+	h.onNavigated();
+	h.onStackChange(1);
+	expect(calls).toEqual(['push']);
+});
+
+test('user Back after a navigation with a modal open closes the top modal', () => {
+	h.onStackChange(1);
+	h.onNavigated();
+	h.onStackChange(1);
+	expect(h.onPop()).toBe('close-top');
+});
+
+test('a navigation leaves pending pops from our own back untouched', () => {
+	h.onStackChange(1);
+	h.onStackChange(0);
+	flush(); // back() issued, pop still to come
+	h.onNavigated();
+	expect(h.onPop()).toBe('ignore');
+});

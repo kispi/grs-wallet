@@ -20,6 +20,11 @@ export interface ModalEntry {
 /** A bottom sheet dragged down further than this many pixels closes. */
 export const DRAG_CLOSE_PX = 80;
 
+/** Whether releasing a sheet dragged down by `dy` pixels should dismiss it. */
+export function shouldCloseSheet(dy: number, options: ModalOptions): boolean {
+	return dy > DRAG_CLOSE_PX && !options.preventCloseOnClickBackdrop;
+}
+
 let counter = 0;
 
 class Modals {

@@ -29,7 +29,8 @@
 </script>
 
 <script lang="ts">
-	import { DRAG_CLOSE_PX, modal } from '#lib/modal.svelte.js';
+	import { afterNavigate } from '$app/navigation';
+	import { modal, shouldCloseSheet } from '#lib/modal.svelte.js';
 	import { createModalHistory } from '#lib/modalHistory.js';
 
 	const top = $derived(modal.stack.at(-1));
@@ -47,6 +48,13 @@
 	});
 
 	$effect(() => {
+		history_.onStackChange(modal.stack.length);
+	});
+
+	// A real navigation leaves the layer entry behind the new page. (`enter` is the initial mount.)
+	afterNavigate((nav) => {
+		if (nav.type === 'enter') return;
+		history_.onNavigated();
 		history_.onStackChange(modal.stack.length);
 	});
 
@@ -109,7 +117,8 @@
 		if (!drag) return;
 		const { id, dy } = drag;
 		drag = null;
-		if (dy > DRAG_CLOSE_PX) modal.close(id);
+		const entry = modal.stack.find((m) => m.id === id);
+		if (entry && shouldCloseSheet(dy, entry.options)) modal.close(id);
 	}
 </script>
 

@@ -17,6 +17,11 @@ export interface ModalHistory {
 	onStackChange(size: number): void;
 	/** Call on `popstate`. `close-top` means the user pressed Back: close the top modal. */
 	onPop(): 'close-top' | 'ignore';
+	/**
+	 * Call after a real SvelteKit navigation. The layer entry now sits behind the new page, so it is
+	 * dropped without a back(); if modals are still open, call `onStackChange` again to push a fresh entry.
+	 */
+	onNavigated(): void;
 }
 
 export function createModalHistory(effects: ModalHistoryEffects): ModalHistory {
@@ -51,6 +56,11 @@ export function createModalHistory(effects: ModalHistoryEffects): ModalHistory {
 					effects.back();
 				});
 			}
+		},
+
+		onNavigated() {
+			cancelPendingBack();
+			layer = false;
 		},
 
 		onPop() {
