@@ -66,8 +66,9 @@
 			{i18n.t('modal.passwordForgot')}
 		</button>
 		{#if forgotOpen}
-			<p class="text-base text-muted">{i18n.t('modal.passwordForgotBody')}</p>
+			<p class="text-base">{i18n.t('modal.passwordForgotBody')}</p>
 			<Button variant="secondary" onclick={restoreWithWords}>{i18n.t('modal.passwordForgotAction')}</Button>
+			<p class="text-sm text-muted">{i18n.t('modal.passwordForgotNote')}</p>
 		{/if}
 	</div>
 </form>
