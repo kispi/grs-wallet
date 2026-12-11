@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { bech32, bech32m } from 'bech32'; // oracle's own dependency; used only to craft negative vectors and p2tr
+import { bech32, bech32m } from 'bech32'; // test-only: crafts negative vectors
 import bs58grscheck from 'bs58grscheck';
-import { address, networks, payments } from 'groestlcoinjs-lib';
+import { address, initEccLib, networks, payments } from 'groestlcoinjs-lib';
+import * as ecc from 'tiny-secp256k1';
 import { describe, expect, it } from 'vitest';
 import { base58 } from '@scure/base';
 import {
@@ -15,6 +16,7 @@ import {
 } from './address.js';
 import { groestlChecksum, hash160, sha256, taggedHash } from './hash.js';
 
+initEccLib(ecc);
 const net = networks.bitcoin; // groestlcoinjs-lib's mainnet: bech32 'grs', pubKeyHash 36, scriptHash 5
 const hex = (h: string) => Uint8Array.from(Buffer.from(h, 'hex'));
 // Compressed pubkeys of the well-known secret keys 1, 2, 3.
@@ -63,9 +65,9 @@ describe('encodeAddress matches groestlcoinjs-lib', () => {
 			expect(encodeAddress(p2wpkhScript(pk))).toBe(expected);
 			expect(expected.startsWith('grs1q')).toBe(true);
 		});
-		it(`pubkey ${i}: p2tr (x-only key, bech32m via the oracle's bech32)`, () => {
+		it(`pubkey ${i}: p2tr (x-only output key)`, () => {
 			const x = pk.slice(1);
-			const expected = bech32m.encode('grs', [1, ...bech32m.toWords(x)]);
+			const expected = payments.p2tr({ pubkey: Buffer.from(x), network: net }).address!;
 			expect(encodeAddress(p2trScript(x))).toBe(expected);
 			expect(expected.startsWith('grs1p')).toBe(true);
 		});
@@ -156,9 +158,31 @@ describe('decodeAddress', () => {
 		expect(code(() => decodeAddress(v1b))).toBe('address.checksum');
 	});
 
+	it('rejects wrong program lengths', () => {
+		const w = (codec: typeof bech32, v: number, n: number) =>
+			codec.encode('grs', [v, ...codec.toWords(randomBytes(n))]);
+		for (const n of [16, 33]) {
+			expect(code(() => decodeAddress(w(bech32, 0, n)))).toBe('address.invalid');
+		}
+		expect(code(() => decodeAddress(w(bech32m, 1, 20)))).toBe('address.invalid');
+		for (const n of [20, 22]) {
+			const payload = Buffer.concat([Buffer.from([36]), randomBytes(n - 1)]);
+			expect(code(() => decodeAddress(bs58grscheck.encode(payload)))).toBe('address.invalid');
+		}
+	});
+
 	it('rejects garbage', () => {
 		for (const s of ['', '   ', 'hello', 'F0OIl', 'grs1']) {
 			expect(code(() => decodeAddress(s))).toBe('address.invalid');
+		}
+	});
+});
+
+describe('script builders', () => {
+	it('reject non-compressed pubkeys', () => {
+		for (const fn of [p2pkhScript, p2wpkhScript, p2shP2wpkhScript]) {
+			expect(code(() => fn(new Uint8Array(65).fill(4)))).toBe('address.invalid');
+			expect(code(() => fn(new Uint8Array(32)))).toBe('address.invalid');
 		}
 	});
 });

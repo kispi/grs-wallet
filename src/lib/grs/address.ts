@@ -38,16 +38,23 @@ const cat = (...parts: Uint8Array[]) => {
 	return out;
 };
 
+function assertCompressed(pubkey: Uint8Array): void {
+	if (pubkey.length !== 33) throw new AddressError('address.invalid');
+}
+
 export function p2pkhScript(pubkey: Uint8Array): Uint8Array {
+	assertCompressed(pubkey);
 	return cat(bytes(OP_DUP, OP_HASH160, 20), hash160(pubkey), bytes(OP_EQUALVERIFY, OP_CHECKSIG));
 }
 
 export function p2wpkhScript(pubkey: Uint8Array): Uint8Array {
+	assertCompressed(pubkey);
 	return cat(bytes(OP_0, 20), hash160(pubkey));
 }
 
 /** P2SH wrapping the v0 witness program of the pubkey. */
 export function p2shP2wpkhScript(pubkey: Uint8Array): Uint8Array {
+	assertCompressed(pubkey);
 	return cat(bytes(OP_HASH160, 20), hash160(p2wpkhScript(pubkey)), bytes(OP_EQUAL));
 }
 
