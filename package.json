@@ -1,0 +1,52 @@
+{
+	"name": "grs-wallet",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"engines": {
+		"node": "24.19.0"
+	},
+	"scripts": {
+		"dev": "vite dev",
+		"build": "vite build",
+		"preview": "vite preview",
+		"test": "vitest run",
+		"check": "svelte-check --tsconfig ./tsconfig.json",
+		"deploy": "bash deploy/deploy.sh",
+		"prepare": "svelte-kit sync",
+		"make-release": "node scripts/make-release.mjs",
+		"verify-deployment": "node scripts/verify-deployment.mjs"
+	},
+	"dependencies": {
+		"@noble/curves": "^2.5.0",
+		"@noble/hashes": "^2.5.0",
+		"@scure/base": "^2.5.1",
+		"@scure/bip32": "^2.5.0",
+		"@scure/bip39": "^2.5.0",
+		"hashes-grs": "^1.2.0",
+		"qr": "^0.7.2"
+	},
+	"devDependencies": {
+		"@sveltejs/adapter-static": "^4.0.1",
+		"@sveltejs/kit": "^3.5.2",
+		"@sveltejs/vite-plugin-svelte": "^7.3.3",
+		"@tailwindcss/vite": "^4.3.5",
+		"@types/node": "^24.19.5",
+		"bech32": "^2.0.0",
+		"bip32": "^5.0.1",
+		"bs58grscheck": "^3.0.1",
+		"fake-indexeddb": "^6.2.9",
+		"groestlcoinjs-lib": "^6.1.5",
+		"svelte": "^5.60.2",
+		"svelte-check": "^4.7.9",
+		"tailwindcss": "^4.3.5",
+		"tiny-secp256k1": "^2.2.5",
+		"typescript": "^6.0.3",
+		"vite": "^8.4.2",
+		"vitest": "^5.1.2"
+	},
+	"imports": {
+		"#lib": "./src/lib/index.js",
+		"#lib/*": "./src/lib/*"
+	}
+}

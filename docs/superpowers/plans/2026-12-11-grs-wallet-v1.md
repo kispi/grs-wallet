@@ -372,8 +372,8 @@ export const toast: { items: { id: string; text: string; type: 'success' | 'info
 
 **Interfaces — Consumes:** `wallet.snapshot`, `wallet.connection`, `wallet.receiveAddress`, `buildPaymentUri`, `buildShareLink`, `RECEIVE_KINDS`, `modal`, `toast`, `i18n`.
 
-- Home: 상단에 연결 상태 한 줄(`connected`면 숨김, `connecting`·`offline`이면 표시)과 설정 버튼. 가운데 큰 잔액(`i18n.amount` + `GRS`), `pending > 0`이면 아래 작게 "받는 중 +x". 버튼 둘: 받기·보내기(같은 크기, 한 줄). 아래 내역: 방향 아이콘, `±금액`, 시각 또는 "확인 대기". 비었으면 "아직 거래가 없다 — 받기를 눌러 시작". 항목을 누르면 `ModalTxDetail`(txid 복사, 확인 수, 금액). 새 블록·탭 복귀(`visibilitychange`) 시 `wallet.refresh()`.
-- ModalReceive: QR(`qr` 패키지로 SVG, 내용은 `buildPaymentUri`) + 주소(4글자씩 끊어 표시) + "복사"·"공유"(`navigator.share`가 있으면 공유, 없으면 링크 복사 — `buildShareLink(location.origin, …)`). 선택 입력 "금액 요청". 형식 선택기 세 칸(`RECEIVE_KINDS` 순서, 라벨은 사전: 기본 / 탭루트 / 호환). 기본은 p2wpkh.
+- Home(세로 전체 높이 flex 열): 상단에 연결 상태 한 줄(`connected`면 숨김, `connecting`·`offline`이면 표시)과 설정 버튼. 가운데 큰 잔액(`i18n.amount` + `GRS`), `pending > 0`이면 아래 작게 "받는 중 +x". 그 아래 스크롤되는 내역: 방향 아이콘, `±금액`, 시각 또는 "확인 대기". 비었으면 "아직 거래가 없다 — 받기를 눌러 시작". 항목을 누르면 `ModalTxDetail`(txid 복사, 확인 수, 금액). 화면 맨 아래 고정(`safe-area-inset-bottom` 반영): 받기·보내기 두 버튼(같은 크기, 한 줄, 높이 56px 이상). 새 블록·탭 복귀(`visibilitychange`) 시 `wallet.refresh()`.
+- ModalReceive: 열리면 바로 QR(`qr` 패키지로 SVG, 내용은 `buildPaymentUri`) + 주소(4글자씩 끊어 표시). QR이나 주소를 누르면 주소 복사 + `toast`. "공유"(`navigator.share`가 있으면 공유, 없으면 링크 복사 — `buildShareLink(location.origin, …)`). "옵션"을 펼치면 "금액 요청" 입력과 형식 선택기 세 칸(`RECEIVE_KINDS` 순서, 라벨은 사전: 기본 / 탭루트 / 호환). 기본은 p2wpkh, 옵션은 접힌 상태.
 
 - [ ] **Step 1:** `Qr.svelte`를 만들고 테스트: 렌더한 SVG를 `qr`의 디코더로 읽으면 넣은 문자열이 나온다.
 - [ ] **Step 2:** 나머지 컴포넌트와 사전 키. `npm run test` PASS.
@@ -382,15 +382,17 @@ export const toast: { items: { id: string; text: string; type: 'success' | 'info
 
 ### Task 14: 보내기
 
-**Files:** Create: `components/modals/ModalSend.svelte`, `components/ui/QrScanner.svelte`, `src/routes/pay/+page.svelte`; Modify: `Home.svelte`, 사전
+**Files:** Create: `components/modals/ModalSend.svelte`, `components/ui/QrScanner.svelte`, `components/ui/Keypad.svelte`, `src/routes/pay/+page.svelte`; Modify: `Home.svelte`, 사전
 
 **Interfaces — Consumes:** `wallet.prepareSend`, `wallet.send`, `parsePaymentText`, `parseAmount`, `modal.password`, `toast`, `i18n.error`.
 
-- ModalSend(배경 클릭으로 안 닫힘), 한 시트 안의 두 단계:
-  - 입력: 주소란(붙여넣기 버튼, QR 스캔 버튼. `groestlcoin:` URI를 붙여넣으면 주소·금액으로 풀어 채운다), 금액란(`inputmode="decimal"`, "전액" 버튼), 아래 한 줄 "수수료 약 x GRS". "고급"을 펼치면 sat/vB 입력(정수 1 이상). 입력이 바뀔 때마다 300ms 디바운스로 `prepareSend`를 불러 오류를 해당 칸 아래 표시하고, 오류가 없을 때만 "다음"이 켜진다.
+- ModalSend(배경 클릭으로 안 닫힘), 한 시트 안의 세 단계. 한 단계에 할 일 하나:
+  - 받는 사람: 열리면 바로 `QrScanner`가 켜진다. 그 아래 "붙여넣기"(`navigator.clipboard.readText`) 버튼과 "주소 직접 입력"(누르면 입력란이 펼쳐진다). 카메라가 없거나 거부되면 스캐너 자리에 안내 한 줄과 입력란을 바로 보인다. 스캔·붙여넣기·입력 값은 모두 `parsePaymentText`로 풀고, 유효하면 자동으로 다음 단계로 간다(금액이 들어 있으면 확인 단계로 바로). 틀리면 그 자리에 오류.
+  - 금액: 큰 숫자 표시 + `Keypad`(0–9, 소수점, 지우기; 물리 키보드 입력도 받는다) + "전액" 버튼, 아래 한 줄 "수수료 약 x GRS". "고급"을 펼치면 sat/vB 입력(정수 1 이상). 값이 바뀔 때마다 300ms 디바운스로 `prepareSend`를 불러 오류를 숫자 아래 표시하고, 오류가 없을 때만 "다음"이 켜진다. 위쪽에 받는 주소 요약(앞뒤 8글자)과 "바꾸기".
   - 확인: 받는 주소(전체), 금액, 수수료, 합계. "보내기" → `modal.password()` → `wallet.send` → 성공하면 시트를 닫고 `toast.success`, 실패하면 확인 단계에 남아 `i18n.error(code)`(`backend.rejected`는 서버 메시지를 함께).
   - `wallet.connection !== 'connected'`면 "다음" 비활성 + 이유 한 줄.
-- QrScanner: `getUserMedia({ video: { facingMode: 'environment' } })` + `qr` 디코더로 프레임 판독. 권한 거부·카메라 없음은 `errors.camera.*`로 표시하고 붙여넣기를 안내.
+- QrScanner: `getUserMedia({ video: { facingMode: 'environment' } })` + `qr` 디코더로 프레임 판독(판독 성공 시 한 번만 `onscan(text)`), 언마운트·단계 이동 시 트랙을 멈춘다. 권한 거부·카메라 없음은 `errors.camera.*`로 `onerror(code)`.
+- `components/ui/Keypad.svelte`: `value: string`(bindable) — 소수점은 하나, 소수 자릿수는 8까지, 앞자리 0 중복 금지. 이 규칙은 `modals/sendForm.ts`의 `keypadPress(value: string, key: string): string`에 두고 테스트한다(`'0'+'0'→'0'`, `'1.'+'.'→'1.'`, 소수 8자리에서 숫자 무시, `'back'`은 한 글자 삭제).
 - `/pay`: `location.hash`의 `groestlcoin:` URI를 읽어, 지갑이 `ready`면 홈으로 가서 그 값으로 ModalSend를 열고, `empty`면 온보딩 뒤에 연다(값은 `sessionStorage`). 해시가 잘못되면 홈으로 가고 `toast.error`.
 
 - [ ] **Step 1:** 입력 단계의 판단을 `modals/sendForm.ts`로 뺀다: `validateSendForm({ addressText, amountText, isMax, feeRateText }): { destination?: string; amount?: bigint | 'max'; feeRate?: number; errors: { address?: string; amount?: string; feeRate?: string } }`. 실패하는 테스트(Review Focus 1·2의 입력을 전부, feeRate `'0'` `'1.5'` `'-1'` → 오류) → 구현 → PASS.

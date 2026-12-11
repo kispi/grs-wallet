@@ -1,0 +1,9 @@
+node_modules
+build
+build-inline
+dist
+.svelte-kit
+.env*
+.env.deploy
+.superpowers/
+.DS_Store

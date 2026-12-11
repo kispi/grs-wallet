@@ -1,0 +1,130 @@
+<script lang="ts">
+	import { i18n } from '#lib/i18n.svelte.js';
+	import { copyText } from '#lib/clipboard.js';
+	import { parseAmount } from '#lib/grs/amount.js';
+	import { RECEIVE_KINDS, type AccountKind } from '#lib/grs/keys.js';
+	import { buildPaymentUri, buildShareLink, shareOrigin } from '#lib/grs/uri.js';
+	import { toast } from '#lib/toast.svelte.js';
+	import { wallet } from '#lib/wallet/wallet.svelte.js';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Field from '#lib/components/ui/Field.svelte';
+	import Qr from '#lib/components/ui/Qr.svelte';
+	import { groupAddress } from './groupAddress.js';
+
+	let { close }: { close: (value?: unknown) => void } = $props();
+
+	let kind = $state<AccountKind>('p2wpkh');
+	let optionsOpen = $state(false);
+	let amountText = $state('');
+
+	const address = $derived(wallet.receiveAddress(kind));
+	const parsed = $derived(amountText.trim() === '' ? null : parseAmount(amountText));
+	const amountError = $derived(amountText.trim() !== '' && parsed === null ? i18n.error('send.amount') : '');
+	/** A typed amount that does not parse: nothing may be copied or shared until it is fixed or cleared. */
+	const blocked = $derived(amountError !== '');
+	const amount = $derived(parsed ?? undefined);
+	const uri = $derived(buildPaymentUri(address, amount));
+
+	async function copyAddress() {
+		if (await copyText(address)) toast.success(i18n.t('receive.addressCopied'));
+		else toast.error(i18n.t('common.copyFailed'));
+	}
+
+	async function share() {
+		const url = buildShareLink(shareOrigin(location), address, amount);
+		if (typeof navigator.share === 'function') {
+			try {
+				await navigator.share({ url });
+				return;
+			} catch (e) {
+				// Dismissing the share sheet is not an error; anything else falls back to copying the link.
+				if (e instanceof DOMException && e.name === 'AbortError') return;
+			}
+		}
+		if (await copyText(url)) toast.success(i18n.t('receive.linkCopied'));
+		else toast.error(i18n.t('common.copyFailed'));
+	}
+</script>
+
+<div class="flex flex-col gap-5">
+	<h2 data-modal-title class="text-2xl font-bold">{i18n.t('receive.title')}</h2>
+
+	<button
+		type="button"
+		class="mx-auto w-full max-w-72 rounded-2xl transition-opacity disabled:opacity-30"
+		disabled={blocked}
+		onclick={copyAddress}
+	>
+		<Qr text={uri} label={i18n.t('receive.qr')} />
+	</button>
+
+	{#if blocked}
+		<p class="text-center text-base text-danger" data-testid="amount-error">{amountError}</p>
+	{:else if amount !== undefined}
+		<p class="text-center text-xl font-semibold tabular-nums" data-testid="amount-requested">
+			{i18n.t('receive.requesting', { amount: i18n.amount(amount) })}
+		</p>
+	{/if}
+
+	<button
+		type="button"
+		class="flex flex-col items-center gap-1 rounded-xl py-1 active:bg-line/60 disabled:opacity-30"
+		disabled={blocked}
+		onclick={copyAddress}
+	>
+		<span class="flex flex-wrap justify-center gap-x-2 font-mono text-lg break-all select-all" data-testid="address">
+			{#each groupAddress(address) as part}<span>{part}</span>{/each}
+		</span>
+		<span class="text-base text-muted">{i18n.t('receive.tapToCopy')}</span>
+	</button>
+
+	<Button variant="secondary" disabled={blocked} onclick={share}>{i18n.t('common.share')}</Button>
+
+	<div class="flex flex-col gap-3">
+		<button
+			type="button"
+			class="flex min-h-12 items-center justify-between rounded-xl text-lg font-medium text-muted"
+			aria-expanded={optionsOpen}
+			aria-controls="receive-options"
+			onclick={() => (optionsOpen = !optionsOpen)}
+		>
+			{i18n.t('receive.options')}
+			<span aria-hidden="true">{optionsOpen ? '−' : '+'}</span>
+		</button>
+		{#if optionsOpen}
+			<div id="receive-options" class="flex flex-col gap-4">
+				<Field
+					label={i18n.t('receive.amountOptional')}
+					bind:value={amountText}
+					error={amountError}
+					inputmode="decimal"
+					autocomplete="off"
+					placeholder="0.0"
+				>
+					{#snippet trailing()}<span class="pl-2 text-lg text-muted">GRS</span>{/snippet}
+				</Field>
+				{#if RECEIVE_KINDS.length > 1}
+					<div role="group" aria-label={i18n.t('receive.format')} class="flex flex-col gap-2">
+						<span class="text-base font-medium text-muted">{i18n.t('receive.format')}</span>
+						<div class="flex gap-2">
+							{#each RECEIVE_KINDS as k (k)}
+								<button
+									type="button"
+									aria-pressed={kind === k}
+									class="min-h-12 flex-1 rounded-xl border px-2 text-base font-semibold {kind === k
+										? 'border-accent bg-accent-soft text-accent'
+										: 'border-line text-muted'}"
+									onclick={() => (kind = k)}
+								>
+									{i18n.t(`receive.kind.${k}`)}
+								</button>
+							{/each}
+						</div>
+					</div>
+				{/if}
+			</div>
+		{/if}
+	</div>
+
+	<Button variant="ghost" onclick={() => close()}>{i18n.t('common.close')}</Button>
+</div>

@@ -1,0 +1,264 @@
+import { bytesToHex as hex, hexToBytes as fromHex } from '@noble/hashes/utils.js';
+import { BackendError, type ChainBackend } from '../backend/types.js';
+import { ACCOUNT_KINDS, deriveOutput, type AccountKind } from '../grs/keys.js';
+import type { Utxo } from '../grs/coinselect.js';
+import { parseTx, type Tx } from '../grs/tx.js';
+
+export interface HistoryItem {
+	txid: string;
+	/** 0 while unconfirmed. */
+	height: number;
+	/** Block time (unix seconds); null while unconfirmed. */
+	time: number | null;
+	/** Positive = received, negative = sent. */
+	delta: bigint;
+}
+
+export interface Snapshot {
+	utxos: Utxo[];
+	history: HistoryItem[];
+	nextIndex: Record<AccountKind, { receive: number; change: number }>;
+	confirmed: bigint;
+	pending: bigint;
+	syncedAt: number;
+}
+
+export const GAP_LIMIT = 20;
+/** The live Electrum server throttles bursts, so at most this many requests are ever in flight. */
+export const MAX_IN_FLIGHT = 4;
+/** Hard ceiling on the index scanned per chain; beyond it the server is treated as lying. */
+export const MAX_SCAN_INDEX = 1000;
+/** More transactions than this on one script is not believable, and fetching them would stall the device. */
+export const MAX_HISTORY_PER_SCRIPT = 1000;
+
+/** Transactions and block times never change once fetched, so they can be kept across runs. */
+export interface DiscoverCache {
+	txs: Map<string, Tx>;
+	times: Map<number, number>;
+}
+export const newDiscoverCache = (): DiscoverCache => ({ txs: new Map(), times: new Map() });
+
+function limiter(max: number): <T>(fn: () => Promise<T>) => Promise<T> {
+	let active = 0;
+	const queue: (() => void)[] = [];
+	const release = () => {
+		active--;
+		queue.shift()?.();
+	};
+	return async <T>(fn: () => Promise<T>) => {
+		if (active >= max) await new Promise<void>((r) => queue.push(r));
+		active++;
+		try {
+			return await fn();
+		} finally {
+			release();
+		}
+	};
+}
+
+/** Fetches (cached) and parses a transaction; the backend has already checked the bytes hash to `id`. */
+export async function fetchTx(
+	backend: ChainBackend,
+	id: string,
+	cache: DiscoverCache,
+	limit: <T>(fn: () => Promise<T>) => Promise<T> = (fn) => fn()
+): Promise<Tx> {
+	const hit = cache.txs.get(id);
+	if (hit) return hit;
+	const raw = await limit(() => backend.getTransaction(id));
+	let tx: Tx;
+	try {
+		tx = parseTx(raw);
+	} catch {
+		throw new BackendError('backend.badData', 'unparseable transaction');
+	}
+	cache.txs.set(id, tx);
+	return tx;
+}
+
+interface Own {
+	kind: AccountKind;
+	chain: 0 | 1;
+	index: number;
+	script: Uint8Array;
+}
+
+export async function discover(
+	backend: ChainBackend,
+	xpubs: Record<AccountKind, string>,
+	cache: DiscoverCache = newDiscoverCache()
+): Promise<Snapshot> {
+	const limit = limiter(MAX_IN_FLIGHT);
+	const own = new Map<string, Own>(); // script hex -> where it came from
+	const historyByTx = new Map<string, number>(); // txid -> height (0 = unconfirmed)
+	const nextIndex = Object.fromEntries(
+		ACCOUNT_KINDS.map((k) => [k, { receive: 0, change: 0 }])
+	) as Snapshot['nextIndex'];
+	const utxoLists: Utxo[][] = [];
+
+	async function scanLane(kind: AccountKind, chain: 0 | 1): Promise<void> {
+		let scanned = 0;
+		let lastUsed = -1;
+		// Each round fetches every index the gap rule currently requires; finding a used one widens the target.
+		while (scanned < lastUsed + 1 + GAP_LIMIT) {
+			const target = lastUsed + 1 + GAP_LIMIT;
+			if (target > MAX_SCAN_INDEX) throw new BackendError('backend.badData', 'scan beyond index limit');
+			const indexes = Array.from({ length: target - scanned }, (_, i) => scanned + i);
+			scanned = target;
+			await Promise.all(
+				indexes.map(async (index) => {
+					const { script } = deriveOutput(xpubs[kind], kind, chain, index);
+					own.set(hex(script), { kind, chain, index, script });
+					const hist = await limit(() => backend.getHistory(script));
+					if (hist.length === 0) return;
+					if (hist.length > MAX_HISTORY_PER_SCRIPT)
+						throw new BackendError('backend.badData', 'history too long');
+					// Used only if a hash-checked transaction really pays this script (a spend implies an earlier
+					// receive, which is in the same history), so the server cannot widen the scan with unrelated txids.
+					const txs = await Promise.all(hist.map((h) => fetchTx(backend, h.txid.toLowerCase(), cache, limit)));
+					const want = hex(script);
+					if (!txs.some((t) => t.outs.some((o) => hex(o.script) === want))) return;
+					lastUsed = Math.max(lastUsed, index);
+					for (const h of hist) historyByTx.set(h.txid.toLowerCase(), Math.max(0, h.height));
+					const unspent = await limit(() => backend.listUnspent(script));
+					utxoLists.push(
+						unspent.map((u) => ({
+							txid: u.txid.toLowerCase(),
+							vout: u.vout,
+							value: u.value,
+							script,
+							kind,
+							chain,
+							index,
+							height: Math.max(0, u.height)
+						}))
+					);
+				})
+			);
+		}
+		const key = chain === 0 ? 'receive' : 'change';
+		nextIndex[kind][key] = lastUsed + 1;
+	}
+
+	await Promise.all(ACCOUNT_KINDS.flatMap((k) => ([0, 1] as const).map((c) => scanLane(k, c))));
+
+	await Promise.all([...historyByTx.keys()].map((id) => fetchTx(backend, id, cache, limit)));
+
+	// Outputs that pay us, so inputs spending them can be recognised without further lookups.
+	const ownOutputs = new Map<string, bigint>();
+	for (const id of historyByTx.keys())
+		cache.txs.get(id)!.outs.forEach((o, vout) => {
+			if (own.has(hex(o.script))) ownOutputs.set(`${id}:${vout}`, o.value);
+		});
+	const isOwnInput = (i: { txid: string; vout: number }): boolean => ownOutputs.has(`${i.txid}:${i.vout}`);
+
+	const heights = new Set([...historyByTx.values()].filter((h) => h > 0));
+	await Promise.all(
+		[...heights]
+			.filter((h) => !cache.times.has(h))
+			.map(async (h) => {
+				cache.times.set(h, await limit(() => backend.getBlockTime(h)));
+			})
+	);
+
+	const history: HistoryItem[] = [...historyByTx].map(([id, height]) => {
+		const tx = cache.txs.get(id)!;
+		let delta = 0n;
+		for (const o of tx.outs) if (own.has(hex(o.script))) delta += o.value;
+		for (const i of tx.ins) delta -= ownOutputs.get(`${i.txid}:${i.vout}`) ?? 0n;
+		return { txid: id, height, time: height > 0 ? cache.times.get(height)! : null, delta };
+	});
+	// Unconfirmed first, then newest block first.
+	history.sort((a, b) => (b.height === 0 ? Infinity : b.height) - (a.height === 0 ? Infinity : a.height));
+
+	const listed = new Map<string, Utxo>();
+	for (const u of utxoLists.flat()) listed.set(`${u.txid}:${u.vout}`, u);
+	// The server only nominates outpoints; value and script come from the hash-checked transaction, and anything
+	// that transaction does not back up is dropped, so a lying server cannot inflate the balance.
+	const verified = await Promise.all(
+		[...listed.values()].map(async (u): Promise<Utxo | null> => {
+			let tx: Tx;
+			try {
+				tx = await fetchTx(backend, u.txid, cache, limit);
+			} catch (e) {
+				if (e instanceof BackendError && e.code === 'backend.badData') return null;
+				throw e;
+			}
+			const out = tx.outs[u.vout];
+			if (!out || hex(out.script) !== hex(u.script)) return null;
+			return { ...u, value: out.value };
+		})
+	);
+	const byOutpoint = new Map<string, Utxo>();
+	for (const u of verified) if (u) byOutpoint.set(`${u.txid}:${u.vout}`, u);
+
+	const utxos: Utxo[] = [];
+	let confirmed = 0n;
+	let pending = 0n;
+	for (const u of byOutpoint.values()) {
+		if (u.height > 0) {
+			utxos.push(u);
+			confirmed += u.value;
+			continue;
+		}
+		// Unconfirmed: spendable only if it is our own change from a transaction funded entirely by us.
+		const tx = cache.txs.get(u.txid);
+		if (u.chain === 1 && tx && tx.ins.every(isOwnInput)) utxos.push(u);
+		else pending += u.value;
+	}
+
+	return { utxos, history, nextIndex, confirmed, pending, syncedAt: Date.now() };
+}
+
+/** JSON-safe form (bigint and bytes become strings) for storage. */
+export function snapshotToJson(s: Snapshot): unknown {
+	return {
+		...s,
+		utxos: s.utxos.map((u) => ({ ...u, value: u.value.toString(), script: hex(u.script) })),
+		history: s.history.map((h) => ({ ...h, delta: h.delta.toString() })),
+		confirmed: s.confirmed.toString(),
+		pending: s.pending.toString()
+	};
+}
+
+/** Inverse of snapshotToJson; null for anything that does not look like one. */
+export function snapshotFromJson(v: unknown): Snapshot | null {
+	try {
+		const o = v as Record<string, any>;
+		const nextIndex = {} as Snapshot['nextIndex'];
+		for (const k of ACCOUNT_KINDS) {
+			const n = o.nextIndex[k];
+			if (!Number.isSafeInteger(n.receive) || !Number.isSafeInteger(n.change)) return null;
+			nextIndex[k] = { receive: n.receive, change: n.change };
+		}
+		const utxos: Utxo[] = o.utxos.map((u: Record<string, any>) => {
+			if (!ACCOUNT_KINDS.includes(u.kind) || (u.chain !== 0 && u.chain !== 1)) throw new Error('kind');
+			return {
+				txid: String(u.txid),
+				vout: Number(u.vout),
+				value: BigInt(u.value),
+				script: fromHex(String(u.script)),
+				kind: u.kind,
+				chain: u.chain,
+				index: Number(u.index),
+				height: Number(u.height)
+			};
+		});
+		const history: HistoryItem[] = o.history.map((h: Record<string, any>) => ({
+			txid: String(h.txid),
+			height: Number(h.height),
+			time: h.time === null ? null : Number(h.time),
+			delta: BigInt(h.delta)
+		}));
+		return {
+			utxos,
+			history,
+			nextIndex,
+			confirmed: BigInt(o.confirmed),
+			pending: BigInt(o.pending),
+			syncedAt: Number(o.syncedAt)
+		};
+	} catch {
+		return null;
+	}
+}
