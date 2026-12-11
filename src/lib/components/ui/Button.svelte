@@ -21,9 +21,9 @@
 	}: Props = $props();
 
 	const VARIANTS: Record<Variant, string> = {
-		primary: 'bg-accent text-accent-fg active:brightness-90',
-		secondary: 'bg-accent-soft text-accent active:brightness-95',
-		danger: 'bg-danger text-danger-fg active:brightness-90',
+		primary: 'bg-accent text-accent-fg shadow-glow active:brightness-90 disabled:shadow-none',
+		secondary: 'border border-line-strong bg-accent-soft text-accent active:brightness-95',
+		danger: 'border border-danger bg-danger/12 text-danger active:bg-danger/25',
 		ghost: 'bg-transparent text-muted active:bg-line/60'
 	};
 </script>
@@ -32,7 +32,7 @@
 	{type}
 	disabled={disabled || loading}
 	aria-busy={loading}
-	class="relative inline-flex min-h-14 w-full items-center justify-center rounded-2xl px-6 text-lg font-semibold transition disabled:opacity-50 {VARIANTS[
+	class="relative inline-flex min-h-14 w-full items-center justify-center rounded-lg px-4 text-base font-bold tx-btn transition duration-150 active:scale-[0.98] disabled:opacity-50 {VARIANTS[
 		variant
 	]} {extra}"
 	{...rest}

@@ -12,7 +12,7 @@
 <div class="flex flex-col gap-6">
 	<div class="flex flex-col gap-2">
 		{#if title}
-			<h2 data-modal-title class="text-2xl font-bold">{title}</h2>
+			<h2 data-modal-title class="text-2xl font-bold tracking-tight">{title}</h2>
 		{/if}
 		<p class="text-lg whitespace-pre-line {title ? 'text-muted' : ''}">{message}</p>
 	</div>

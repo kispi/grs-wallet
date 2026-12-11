@@ -55,6 +55,7 @@ export const en = {
 	'tx.confirmedIn': 'Confirmed in block {height}',
 	'tx.id': 'Transaction ID',
 	'tx.idCopied': 'Transaction ID copied',
+	'tx.explorer': 'View in explorer',
 
 	'send.title': 'Send',
 	'send.pasteHint': 'Press and hold in the box to paste the address.',

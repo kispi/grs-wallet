@@ -18,14 +18,14 @@
 	{#each toast.items as item (item.id)}
 		<div
 			role={item.type === 'error' ? 'alert' : undefined}
-			class="pointer-events-auto flex w-full max-w-md animate-toast-in items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-base font-medium shadow-lg"
+			class="pointer-events-auto flex w-full max-w-md animate-toast-in items-center gap-3 rounded-lg border border-line-strong/70 bg-surface-2 py-3 pr-3 pl-4 text-base font-medium shadow-[var(--sheet-shadow)]"
 		>
-			<span class="size-2.5 shrink-0 rounded-full bg-current {COLORS[item.type]}" aria-hidden="true"
+			<span class="w-1 shrink-0 self-stretch rounded-full bg-current shadow-[0_0_10px_currentColor] {COLORS[item.type]}" aria-hidden="true"
 			></span>
 			<span class="min-w-0 flex-1 break-words">{item.text}</span>
 			<button
 				type="button"
-				class="-m-2 inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-muted"
+				class="-m-2 inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted active:bg-line/60"
 				aria-label={i18n.t('common.close')}
 				onclick={() => toast.dismiss(item.id)}
 			>
