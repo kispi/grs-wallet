@@ -1,35 +1,50 @@
 /// <reference lib="webworker" />
 import { version } from '$app/env';
 import { assets, immutable, prerendered } from '$app/manifest';
-import { cacheName, isStaleCache, planRequest, SHELL_PATH } from '../lib/pwa.js';
+import { acceptPrecacheResponse, cacheName, cachesToDelete, planRequest, previousVersion, SHELL_PATH } from '../lib/pwa.js';
 
 declare const self: ServiceWorkerGlobalScope;
 
 const CACHE = cacheName(version);
+// Remembers which build was active before this one, so its cache can be kept one more round.
+const STATE_CACHE = 'grs-sw-state';
+const STATE_KEY = '/current-version';
+
 // Only what the build emitted (hashed bundles) and static/ files are precached.
-// adapter-static's SPA fallback is the app shell for every route.
 // The manifest paths carry no leading slash; request pathnames do.
 const absolute = (path: string) => (path.startsWith('/') ? path : `/${path}`);
 const PRECACHE = [
-	...new Set([
-		...immutable.map((f) => absolute(f.path)),
-		...assets.map((f) => absolute(f.path)),
-		...prerendered.map((f) => absolute(f.path))
-	])
+	...new Set([...immutable, ...assets, ...prerendered].map((f) => absolute(f.path)))
 ];
-const PRECACHED = new Set(PRECACHE);
+const PRECACHED = new Set([...PRECACHE, SHELL_PATH]);
+
+async function fetchChecked(path: string, as = path): Promise<Response> {
+	// Bypass the HTTP cache so a half-deployed bucket is never stored from a stale copy.
+	const res = await fetch(path, { cache: 'reload' });
+	const ok = acceptPrecacheResponse({
+		path: as,
+		ok: res.ok,
+		redirected: res.redirected,
+		contentType: res.headers.get('content-type')
+	});
+	if (!ok) throw new Error(`precache rejected ${path}`);
+	return res;
+}
+
+async function fetchShell(): Promise<Response> {
+	// Hosts serve the shell at /200.html; `vite preview` only serves it at `/`.
+	const res = await fetchChecked(SHELL_PATH).catch(() => fetchChecked('/', SHELL_PATH));
+	// Rebuild so a redirected response is never stored.
+	return new Response(await res.blob(), { headers: res.headers });
+}
 
 self.addEventListener('install', (event) => {
-	// No skipWaiting() here: a new version waits so it cannot swap code under an open payment.
+	// No skipWaiting(): a new version waits until the person presses Reload in the page.
 	event.waitUntil(
 		(async () => {
 			const cache = await caches.open(CACHE);
-			await cache.addAll(PRECACHE);
-			// Hosts serve the shell at /200.html; `vite preview` only serves it at `/`.
-			let shell = await fetch(SHELL_PATH);
-			if (!shell.ok) shell = await fetch('/');
-			if (!shell.ok) throw new Error('app shell unavailable');
-			await cache.put(SHELL_PATH, shell);
+			await Promise.all(PRECACHE.map(async (path) => cache.put(path, await fetchChecked(path))));
+			await cache.put(SHELL_PATH, await fetchShell());
 		})()
 	);
 });
@@ -37,14 +52,17 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
 	event.waitUntil(
 		(async () => {
-			for (const name of await caches.keys()) if (isStaleCache(name, version)) await caches.delete(name);
-			await self.clients.claim();
+			const state = await caches.open(STATE_CACHE);
+			const recorded = await (await state.match(STATE_KEY))?.text();
+			const previous = previousVersion(recorded ?? null, version);
+			for (const name of cachesToDelete(await caches.keys(), version, previous)) await caches.delete(name);
+			await state.put(STATE_KEY, new Response(version));
 		})()
 	);
 });
 
 self.addEventListener('message', (event) => {
-	// Sent by the page when it is being left or reloaded, never on its own.
+	// Sent by the page only when the person presses Reload.
 	if (event.data?.type === 'SKIP_WAITING') void self.skipWaiting();
 });
 
@@ -55,13 +73,12 @@ self.addEventListener('fetch', (event) => {
 
 	event.respondWith(
 		(async () => {
-			const cache = await caches.open(CACHE);
-			if (plan === 'precache') {
-				const hit = await cache.match(new URL(req.url).pathname);
-				if (hit) return hit;
-			}
-			// Navigations (and a precached path missing from the cache) open the app shell.
-			if (req.mode === 'navigate') return (await cache.match(SHELL_PATH)) ?? fetch(req);
+			const pathname = new URL(req.url).pathname;
+			const current = await (await caches.open(CACHE)).match(pathname);
+			if (plan === 'precache' && current) return current;
+			if (req.mode === 'navigate') return (await (await caches.open(CACHE)).match(SHELL_PATH)) ?? fetch(req);
+			// An old tab may still ask for a hashed chunk that only the previous build's cache holds.
+			if (pathname.startsWith('/_app/immutable/')) return (await caches.match(pathname)) ?? fetch(req);
 			return fetch(req);
 		})()
 	);
