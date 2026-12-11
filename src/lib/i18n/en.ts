@@ -12,6 +12,7 @@ export const en = {
 	'common.paste': 'Paste',
 	'common.delete': 'Delete',
 	'common.confirm': 'Confirm',
+	'common.copyFailed': "Couldn't copy. Select the text and copy it by hand.",
 	'modal.passwordTitle': 'Enter your password',
 	'modal.passwordShow': 'Show password',
 	'modal.passwordHide': 'Hide password',
@@ -44,6 +45,7 @@ export const en = {
 	'receive.kind.p2tr': 'Taproot',
 	'receive.kind.p2sh-p2wpkh': 'Compatible',
 	'receive.qr': 'QR code of your address',
+	'receive.requesting': 'Requesting {amount} GRS',
 
 	'tx.title': 'Transaction',
 	'tx.amount': 'Amount',

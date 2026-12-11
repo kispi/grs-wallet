@@ -3,6 +3,7 @@
 	import { modal } from '#lib/modal.svelte.js';
 	import type { HistoryItem } from '#lib/wallet/discover.js';
 	import { wallet } from '#lib/wallet/wallet.svelte.js';
+	import { rowView } from '#lib/components/historyRow.js';
 	import ModalReceive from '#lib/components/modals/ModalReceive.svelte';
 	import ModalTxDetail from '#lib/components/modals/ModalTxDetail.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
@@ -48,9 +49,9 @@
 			aria-label={i18n.t('home.settings')}
 			onclick={onsettings}
 		>
-			<svg viewBox="0 0 24 24" class="size-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+			<svg viewBox="0 0 24 24" class="size-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+				<path d="M10.4 4.6 L10.8 2.1 L13.2 2.1 L13.6 4.6 L16.1 5.6 L18.2 4.1 L19.9 5.8 L18.4 7.9 L19.4 10.4 L21.9 10.8 L21.9 13.2 L19.4 13.6 L18.4 16.1 L19.9 18.2 L18.2 19.9 L16.1 18.4 L13.6 19.4 L13.2 21.9 L10.8 21.9 L10.4 19.4 L7.9 18.4 L5.8 19.9 L4.1 18.2 L5.6 16.1 L4.6 13.6 L2.1 13.2 L2.1 10.8 L4.6 10.4 L5.6 7.9 L4.1 5.8 L5.8 4.1 L7.9 5.6Z" />
 				<circle cx="12" cy="12" r="3" />
-				<path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" />
 			</svg>
 		</button>
 	</header>
@@ -69,7 +70,7 @@
 		{:else}
 			<ul class="flex flex-col">
 				{#each history as item (item.txid)}
-					{@const received = item.delta >= 0n}
+					{@const view = rowView(item)}
 					<li>
 						<button
 							type="button"
@@ -77,18 +78,23 @@
 							onclick={() => detail(item)}
 						>
 							<span
-								class="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-xl {received
+								class="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-xl {view.direction ===
+								'in'
 									? 'bg-accent-soft text-success'
 									: 'bg-line/60 text-muted'}"
-								aria-hidden="true">{received ? '↓' : '↑'}</span
+								aria-hidden="true">{view.direction === 'in' ? '↓' : view.direction === 'out' ? '↑' : '·'}</span
 							>
 							<span class="flex min-w-0 flex-1 flex-col">
-								<span class="text-lg font-semibold tabular-nums {received ? 'text-success' : ''}"
-									>{received ? '+' : ''}{i18n.amount(item.delta)} GRS</span
-								>
-								<span class="text-base text-muted"
-									>{item.time !== null ? i18n.dateTime(item.time) : i18n.t('home.pending')}</span
-								>
+								<span class="text-lg font-semibold tabular-nums {view.direction === 'in' ? 'text-success' : ''}">
+									{#if view.direction !== 'none'}<span class="sr-only"
+											>{view.direction === 'in' ? i18n.t('home.received') : i18n.t('home.sent')}
+										</span>{/if}{view.sign}{i18n.amount(item.delta)} GRS
+								</span>
+								{#if view.status.kind === 'pending'}
+									<span class="text-base text-muted">{i18n.t('home.pending')}</span>
+								{:else if view.status.time !== null}
+									<span class="text-base text-muted">{i18n.dateTime(view.status.time)}</span>
+								{/if}
 							</span>
 						</button>
 					</li>
@@ -98,7 +104,7 @@
 	</main>
 
 	<footer class="flex shrink-0 gap-3 bg-bg pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-		<Button onclick={receive}>{i18n.t('home.receive')}</Button>
-		<Button onclick={onsend}>{i18n.t('home.send')}</Button>
+		<Button class="min-w-0 flex-1 basis-0" onclick={receive}>{i18n.t('home.receive')}</Button>
+		<Button class="min-w-0 flex-1 basis-0" onclick={onsend}>{i18n.t('home.send')}</Button>
 	</footer>
 </div>

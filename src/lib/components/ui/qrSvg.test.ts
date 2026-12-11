@@ -25,7 +25,11 @@ describe('qrSvg', () => {
 	test.each([
 		'groestlcoin:grs1qtestpayloadnotarealaddress',
 		'groestlcoin:grs1qtestpayloadnotarealaddress?amount=1.5',
-		'https://wallet.example/pay#groestlcoin:3ABC?amount=0.00000001'
+		'https://wallet.example/pay#groestlcoin:3ABC?amount=0.00000001',
+		// p2tr-length bech32m address with an amount (about 95 characters)
+		`groestlcoin:grs1p${'q'.repeat(58)}?amount=12345.12345678`,
+		// a full share link
+		`https://wallet.example/pay#groestlcoin:grs1p${'q'.repeat(58)}?amount=12345.12345678`
 	])('decodes back to the input: %s', (text) => {
 		expect(decodeQR(rasterize(qrSvg(text)))).toBe(text);
 	});

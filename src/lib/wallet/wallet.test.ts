@@ -70,6 +70,14 @@ describe('wallet lifecycle', () => {
 		expect(() => w.receiveAddress('p2pkh')).toThrow();
 	});
 
+	it('shows index 0 before any snapshot exists', async () => {
+		const w = newWallet();
+		await w.init();
+		await w.create(TEST_MNEMONIC, PASSWORD); // returns while the first sync is still running
+		expect(w.snapshot).toBeNull();
+		expect(w.receiveAddress('p2wpkh')).toBe(deriveOutput(TEST_XPUBS.p2wpkh, 'p2wpkh', 0, 0).address);
+	});
+
 	it('restores the stored snapshot on init without any network', async () => {
 		await readyWallet();
 		chain.online = false;

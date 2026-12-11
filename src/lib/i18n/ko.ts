@@ -13,6 +13,7 @@ export const ko = {
 	'common.paste': '붙여넣기',
 	'common.delete': '삭제',
 	'common.confirm': '확인',
+	'common.copyFailed': '복사하지 못했어요. 글자를 길게 눌러 직접 복사해 주세요.',
 	'modal.passwordTitle': '비밀번호를 입력해 주세요',
 	'modal.passwordShow': '비밀번호 보기',
 	'modal.passwordHide': '비밀번호 숨기기',
@@ -45,6 +46,7 @@ export const ko = {
 	'receive.kind.p2tr': '탭루트',
 	'receive.kind.p2sh-p2wpkh': '호환',
 	'receive.qr': '내 주소 QR 코드',
+	'receive.requesting': '{amount} GRS 요청 중',
 
 	'tx.title': '거래',
 	'tx.amount': '금액',
