@@ -101,22 +101,22 @@
 		}
 	}
 
-	const rowClass = 'flex min-h-14 w-full items-center justify-between rounded-xl px-2 text-lg font-medium active:bg-line/60';
+	const rowClass = 'flex min-h-14 w-full items-center justify-between border-b border-line px-2 text-lg font-medium first:border-t active:bg-accent-soft';
 </script>
 
 <div class="flex flex-col gap-6">
-	<h2 data-modal-title class="text-2xl font-bold">{i18n.t('settings.title')}</h2>
+	<h2 data-modal-title class="text-2xl font-bold tracking-tight">{i18n.t('settings.title')}</h2>
 
 	<div role="group" aria-label={i18n.t('settings.language')} class="flex flex-col gap-2">
-		<span class="text-base font-medium text-muted">{i18n.t('settings.language')}</span>
+		<span class="tx-label">{i18n.t('settings.language')}</span>
 		<div class="flex gap-2">
 			{#each LOCALES as l (l.code)}
 				<button
 					type="button"
 					aria-pressed={i18n.locale === l.code}
-					class="min-h-12 flex-1 rounded-xl border px-2 text-base font-semibold {i18n.locale === l.code
-						? 'border-accent bg-accent-soft text-accent'
-						: 'border-line text-muted'}"
+					class="min-h-12 flex-1 rounded-lg border px-2 text-base font-semibold {i18n.locale === l.code
+						? 'border-accent bg-accent-soft text-accent shadow-[inset_0_0_0_1px_var(--accent)]'
+						: 'border-line bg-surface-2 text-muted'}"
 					onclick={() => i18n.setLocale(l.code)}
 				>
 					{i18n.t(l.label)}
@@ -156,10 +156,10 @@
 
 	<div class="flex flex-col">
 		<button type="button" class={rowClass} onclick={showMnemonic}>
-			{i18n.t('settings.showMnemonic')}<span class="text-muted" aria-hidden="true">›</span>
+			{i18n.t('settings.showMnemonic')}<span class="text-accent" aria-hidden="true">›</span>
 		</button>
 		<button type="button" class={rowClass} onclick={() => close('restore')}>
-			{i18n.t('settings.restoreOther')}<span class="text-muted" aria-hidden="true">›</span>
+			{i18n.t('settings.restoreOther')}<span class="text-accent" aria-hidden="true">›</span>
 		</button>
 	</div>
 
@@ -167,7 +167,7 @@
 
 	<Button variant="danger" onclick={deleteWallet}>{i18n.t('settings.deleteWallet')}</Button>
 
-	<div class="flex flex-col items-center gap-1 text-base text-muted">
+	<div class="num flex flex-col items-center gap-1 text-sm tracking-normal text-muted">
 		<button type="button" class="inline-flex min-h-11 items-center underline" aria-expanded={versionOpen} onclick={() => (versionOpen = !versionOpen)}>
 			{i18n.t('settings.version')} v{__APP_VERSION__} · {__APP_COMMIT__}
 		</button>

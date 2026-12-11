@@ -1,6 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-	<rect width="512" height="512" fill="#2563eb" />
-	<circle cx="256" cy="256" r="132" fill="none" stroke="#ffffff" stroke-width="32" />
-	<circle cx="256" cy="256" r="72" fill="#ffffff" />
-	<rect x="236" y="216" width="40" height="80" rx="10" fill="#2563eb" />
+	<defs>
+		<radialGradient id="bg" cx="50%" cy="38%" r="75%">
+			<stop offset="0" stop-color="#0d2a31" />
+			<stop offset="1" stop-color="#050b10" />
+		</radialGradient>
+		<filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+			<feGaussianBlur stdDeviation="9" />
+		</filter>
+	</defs>
+	<rect width="512" height="512" fill="url(#bg)" />
+	<!-- Everything below sits inside the central 80% circle, so the icon survives a maskable crop. -->
+	<g fill="none" stroke="#1dc8c8">
+		<circle cx="256" cy="256" r="168" stroke-width="7" stroke-dasharray="6 18" opacity="0.4" />
+		<circle cx="256" cy="256" r="150" stroke-width="12" stroke-dasharray="763 180" transform="rotate(-60 256 256)" />
+		<path d="M256 78v34M256 400v34M78 256h34M400 256h34" stroke-width="10" opacity="0.75" />
+		<path d="M256 140 L358 198 V314 L256 372 L154 314 V198 Z" stroke-width="5" opacity="0.5" />
+	</g>
+	<path d="M256 196 L306 225 V287 L256 316 L206 287 V225 Z" fill="#1dc8c8" filter="url(#glow)" opacity="0.7" />
+	<path d="M256 196 L306 225 V287 L256 316 L206 287 V225 Z" fill="#1dc8c8" />
+	<path d="M256 222v68" stroke="#050b10" stroke-width="12" />
 </svg>

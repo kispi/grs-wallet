@@ -77,13 +77,13 @@
 {#if step === 'words'}
 	<Screen title={i18n.t('onboarding.restoreTitle')} {onback} onsubmit={() => valid && (step = 'password')}>
 		<div class="flex flex-col gap-2">
-			<label for="restore-words" class="text-base font-medium text-muted">{i18n.t('onboarding.restoreHint')}</label>
+			<label for="restore-words" class="tx-label">{i18n.t('onboarding.restoreHint')}</label>
 			<textarea
 				id="restore-words"
 				rows="5"
-				class="w-full resize-none rounded-2xl border bg-surface p-4 text-lg text-fg outline-none placeholder:text-muted focus:border-accent {errorCode
+				class="w-full resize-none rounded-lg border bg-surface-2 p-4 font-mono text-lg text-fg outline-none placeholder:text-muted focus:border-accent focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_28%,transparent)] {errorCode
 					? 'border-danger'
-					: 'border-line'}"
+					: 'border-line-strong/60'}"
 				placeholder={i18n.t('onboarding.mnemonicEnter')}
 				autocomplete="off"
 				autocapitalize="none"

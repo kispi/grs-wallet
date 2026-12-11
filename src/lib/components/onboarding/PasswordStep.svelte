@@ -36,7 +36,7 @@
 {#snippet toggle()}
 	<button
 		type="button"
-		class="-mr-2 inline-flex min-h-11 items-center rounded-xl px-3 text-base font-medium text-accent"
+		class="tx-label -mr-2 inline-flex min-h-11 items-center rounded-lg px-3 text-accent!"
 		aria-pressed={visible}
 		onclick={() => (visible = !visible)}
 	>
@@ -74,7 +74,7 @@
 		{#if busy}
 			<p class="text-center text-base text-muted" role="status">{i18n.t('onboarding.creating')}</p>
 		{:else if error}
-			<p class="rounded-2xl border border-danger p-3 text-center text-base font-medium text-danger" role="alert" data-testid="create-error">{error}</p>
+			<p class="rounded-lg border border-danger p-3 text-center text-base font-medium text-danger" role="alert" data-testid="create-error">{error}</p>
 		{/if}
 		<Button type="submit" loading={busy} disabled={!ready}>{submitLabel}</Button>
 	{/snippet}

@@ -59,7 +59,7 @@
 		onsubmit={() => saved && (step = 'quiz')}
 	>
 		<MnemonicGrid {words} />
-		<div class="flex flex-col gap-2 rounded-2xl bg-accent-soft p-4 text-base">
+		<div class="flex flex-col gap-2 rounded-lg border border-warning/50 bg-warning/10 p-4 text-base">
 			<p class="font-semibold">{i18n.t('onboarding.mnemonicWarning')}</p>
 			<p>{i18n.t('onboarding.mnemonicNever')}</p>
 			<p>{i18n.t('onboarding.mnemonicLost')}</p>

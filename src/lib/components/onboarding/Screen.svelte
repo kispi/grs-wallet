@@ -38,7 +38,7 @@
 		{#if onback}
 			<button
 				type="button"
-				class="-ml-3 min-h-12 rounded-xl px-3 text-lg font-medium text-accent disabled:opacity-50"
+				class="-ml-3 min-h-12 rounded-lg px-3 text-base font-semibold tx-btn text-accent disabled:opacity-50"
 				disabled={busy}
 				onclick={onback}
 			>
@@ -49,13 +49,14 @@
 	<main class="flex flex-1 flex-col gap-5 pb-6">
 		<div class="flex flex-col gap-1">
 			{#if caption}
-				<p class="text-base font-medium text-muted">{caption}</p>
+				<p class="tx-label text-accent!">{caption}</p>
 			{/if}
-			<h1 bind:this={heading} tabindex="-1" class="text-3xl font-bold outline-none">{title}</h1>
+			<h1 bind:this={heading} tabindex="-1" class="text-3xl font-bold tracking-tight outline-none">{title}</h1>
+			<span class="mt-2 h-[3px] w-10 bg-accent shadow-[0_0_12px_var(--accent)]" aria-hidden="true"></span>
 		</div>
 		{@render children()}
 	</main>
-	<footer class="sticky bottom-0 flex flex-col gap-3 bg-bg pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+	<footer class="sticky bottom-0 flex flex-col gap-3 border-t border-line/70 bg-bg/95 pt-3 backdrop-blur-md pb-[max(1.25rem,env(safe-area-inset-bottom))]">
 		{@render footer()}
 	</footer>
 </form>

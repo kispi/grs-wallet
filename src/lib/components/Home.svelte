@@ -36,7 +36,15 @@
 
 <div class="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col px-5">
 	<header class="flex min-h-16 shrink-0 items-center justify-between gap-3">
-		<p class="text-base text-muted" role="status">
+		<span
+			class="mr-2.5 -ml-0.5 size-2 shrink-0 rounded-full {wallet.connection === 'connecting'
+				? 'animate-dot-pulse bg-warning'
+				: wallet.connection === 'offline'
+					? 'bg-danger'
+					: 'bg-accent shadow-[0_0_10px_var(--accent)]'}"
+			aria-hidden="true"
+		></span>
+		<p class="num mr-auto text-sm tracking-normal text-muted" role="status">
 			{#if wallet.connection === 'connecting'}
 				{i18n.t('home.connecting')}
 			{:else if wallet.connection === 'offline'}
@@ -48,7 +56,7 @@
 		</p>
 		<button
 			type="button"
-			class="-mr-3 inline-flex size-12 shrink-0 items-center justify-center rounded-xl text-muted active:bg-line/60"
+			class="-mr-3 inline-flex size-12 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:text-accent active:bg-accent-soft active:text-accent"
 			aria-label={i18n.t('home.settings')}
 			onclick={onsettings}
 		>
@@ -59,44 +67,70 @@
 		</button>
 	</header>
 
-	<section class="flex shrink-0 flex-col items-center gap-1 py-8 text-center" aria-label={i18n.t('home.balance')}>
-		<p class="text-5xl font-bold tabular-nums break-all" data-testid="balance">{i18n.amount(balance)}</p>
-		<p class="text-xl font-medium text-muted">GRS</p>
+	<section
+		class="hud cut flex shrink-0 flex-col items-center gap-1 rounded-sm px-4 pt-9 pb-7 text-center"
+		aria-label={i18n.t('home.balance')}
+	>
+		<span class="ticks absolute inset-x-4 top-3 h-1.5 opacity-70" aria-hidden="true"></span>
+		<p
+			class="num animate-rise-in text-[clamp(2rem,10.5vw,3.25rem)] leading-tight font-medium break-all [text-shadow:var(--glow-text)]"
+			data-testid="balance"
+		>{i18n.amount(balance)}</p>
+		<p class="text-base font-semibold tracking-[0.4em] text-accent">GRS</p>
 		{#if pending > 0n}
-			<p class="mt-2 text-base text-muted">{i18n.t('home.receiving')} {'+' + i18n.amount(pending)} GRS</p>
+			<p class="num mt-2 text-sm tracking-normal text-muted">{i18n.t('home.receiving')} {'+' + i18n.amount(pending)} GRS</p>
 		{/if}
 	</section>
 
-	<main class="relative min-h-0 flex-1 overflow-y-auto" aria-label={i18n.t('home.history')}>
+	<main class="relative mt-5 min-h-0 flex-1 overflow-y-auto" aria-label={i18n.t('home.history')}>
 		{#if history.length === 0}
-			<p class="px-4 py-8 text-center text-lg text-muted">{i18n.t('home.historyEmpty')}</p>
+			<div class="mt-6 flex flex-col items-center gap-4 rounded-lg border border-dashed border-line-strong/60 px-4 py-9 text-center">
+				<svg viewBox="0 0 48 48" class="size-12 text-accent/70" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+					<circle cx="24" cy="24" r="6" />
+					<circle cx="24" cy="24" r="14" stroke-dasharray="3 5" />
+					<path d="M24 3v8M24 37v8M3 24h8M37 24h8" stroke-linecap="square" />
+				</svg>
+				<p class="text-lg text-muted">{i18n.t('home.historyEmpty')}</p>
+			</div>
 		{:else}
-			<ul class="flex flex-col">
+			<ul class="flex flex-col divide-y divide-line/70">
 				{#each history as item (item.txid)}
 					{@const view = rowView(item)}
 					<li>
 						<button
 							type="button"
-							class="flex min-h-16 w-full items-center gap-4 rounded-xl px-2 text-left active:bg-line/60"
+							class="flex min-h-16 w-full items-center gap-4 rounded-md px-2 text-left transition-colors active:bg-accent-soft"
 							onclick={() => detail(item)}
 						>
 							<span
-								class="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-xl {view.direction ===
+								class="inline-flex size-10 shrink-0 items-center justify-center rounded-md border {view.direction ===
 								'in'
-									? 'bg-accent-soft text-success'
-									: 'bg-line/60 text-muted'}"
-								aria-hidden="true">{view.direction === 'in' ? '↓' : view.direction === 'out' ? '↑' : '·'}</span
+									? 'border-accent/50 bg-accent-soft text-success'
+									: 'border-line-strong/60 bg-surface-2 text-muted'}"
+								aria-hidden="true"
 							>
+								<svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square">
+									{#if view.direction === 'in'}
+										<path d="M17 7 7 17M7 8v9h9" />
+									{:else if view.direction === 'out'}
+										<path d="M7 17 17 7M8 7h9v9" />
+									{:else}
+										<circle cx="12" cy="12" r="1.5" />
+									{/if}
+								</svg>
+							</span>
 							<span class="flex min-w-0 flex-1 flex-col">
-								<span class="text-lg font-semibold tabular-nums {view.direction === 'in' ? 'text-success' : ''}">
+								<span class="num text-lg font-medium {view.direction === 'in' ? 'text-success' : ''}">
 									{#if view.direction !== 'none'}<span class="sr-only"
 											>{view.direction === 'in' ? i18n.t('home.received') : i18n.t('home.sent')}
 										</span>{/if}{view.sign}{i18n.amount(item.delta)} GRS
 								</span>
 								{#if view.status.kind === 'pending'}
-									<span class="text-base text-muted">{i18n.t('home.pending')}</span>
+									<span class="flex items-center gap-2 text-sm font-medium text-warning">
+										<span class="size-1.5 animate-dot-pulse rounded-full bg-current" aria-hidden="true"></span>{i18n.t('home.pending')}
+									</span>
 								{:else if view.status.time !== null}
-									<span class="text-base text-muted">{i18n.dateTime(view.status.time)}</span>
+									<span class="num text-sm tracking-normal text-muted">{i18n.dateTime(view.status.time)}</span>
 								{/if}
 							</span>
 						</button>
@@ -106,8 +140,14 @@
 		{/if}
 	</main>
 
-	<footer class="flex shrink-0 gap-3 bg-bg pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-		<Button class="min-w-0 flex-1 basis-0" onclick={receive}>{i18n.t('home.receive')}</Button>
-		<Button class="min-w-0 flex-1 basis-0" onclick={onsend}>{i18n.t('home.send')}</Button>
+	<footer class="flex shrink-0 gap-3 border-t border-line/70 bg-bg/80 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] backdrop-blur-md">
+		<Button class="min-w-0 flex-1 basis-0" onclick={receive}>
+			<svg viewBox="0 0 24 24" class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M17 7 7 17M7 8v9h9" /></svg>
+			{i18n.t('home.receive')}
+		</Button>
+		<Button variant="secondary" class="min-w-0 flex-1 basis-0" onclick={onsend}>
+			<svg viewBox="0 0 24 24" class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg>
+			{i18n.t('home.send')}
+		</Button>
 	</footer>
 </div>

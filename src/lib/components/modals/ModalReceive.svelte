@@ -47,11 +47,11 @@
 </script>
 
 <div class="flex flex-col gap-5">
-	<h2 data-modal-title class="text-2xl font-bold">{i18n.t('receive.title')}</h2>
+	<h2 data-modal-title class="text-2xl font-bold tracking-tight">{i18n.t('receive.title')}</h2>
 
 	<button
 		type="button"
-		class="mx-auto w-full max-w-72 rounded-2xl transition-opacity disabled:opacity-30"
+		class="brackets mx-auto w-full max-w-72 rounded-sm transition-opacity disabled:opacity-30"
 		disabled={blocked}
 		onclick={copyAddress}
 	>
@@ -61,21 +61,21 @@
 	{#if blocked}
 		<p class="text-center text-base text-danger" data-testid="amount-error">{amountError}</p>
 	{:else if amount !== undefined}
-		<p class="text-center text-xl font-semibold tabular-nums" data-testid="amount-requested">
+		<p class="text-center num text-xl font-medium" data-testid="amount-requested">
 			{i18n.t('receive.requesting', { amount: i18n.amount(amount) })}
 		</p>
 	{/if}
 
 	<button
 		type="button"
-		class="flex flex-col items-center gap-1 rounded-xl py-1 active:bg-line/60 disabled:opacity-30"
+		class="flex flex-col items-center gap-2 rounded-lg border border-line bg-surface-2 px-3 py-3 active:bg-accent-soft disabled:opacity-30"
 		disabled={blocked}
 		onclick={copyAddress}
 	>
 		<span class="flex flex-wrap justify-center gap-x-2 font-mono text-lg break-all select-all" data-testid="address">
 			{#each groupAddress(address) as part}<span>{part}</span>{/each}
 		</span>
-		<span class="text-base text-muted">{i18n.t('receive.tapToCopy')}</span>
+		<span class="tx-label">{i18n.t('receive.tapToCopy')}</span>
 	</button>
 
 	<Button variant="secondary" disabled={blocked} onclick={share}>{i18n.t('common.share')}</Button>
@@ -83,7 +83,7 @@
 	<div class="flex flex-col gap-3">
 		<button
 			type="button"
-			class="flex min-h-12 items-center justify-between rounded-xl text-lg font-medium text-muted"
+			class="flex min-h-12 items-center justify-between rounded-lg text-base font-semibold tx-btn text-muted"
 			aria-expanded={optionsOpen}
 			aria-controls="receive-options"
 			onclick={() => (optionsOpen = !optionsOpen)}
@@ -105,15 +105,15 @@
 				</Field>
 				{#if RECEIVE_KINDS.length > 1}
 					<div role="group" aria-label={i18n.t('receive.format')} class="flex flex-col gap-2">
-						<span class="text-base font-medium text-muted">{i18n.t('receive.format')}</span>
+						<span class="tx-label">{i18n.t('receive.format')}</span>
 						<div class="flex gap-2">
 							{#each RECEIVE_KINDS as k (k)}
 								<button
 									type="button"
 									aria-pressed={kind === k}
-									class="min-h-12 flex-1 rounded-xl border px-2 text-base font-semibold {kind === k
-										? 'border-accent bg-accent-soft text-accent'
-										: 'border-line text-muted'}"
+									class="num min-h-12 flex-1 rounded-lg border px-2 text-sm font-semibold {kind === k
+										? 'border-accent bg-accent-soft text-accent shadow-[inset_0_0_0_1px_var(--accent)]'
+										: 'border-line bg-surface-2 text-muted'}"
 									onclick={() => (kind = k)}
 								>
 									{i18n.t(`receive.kind.${k}`)}

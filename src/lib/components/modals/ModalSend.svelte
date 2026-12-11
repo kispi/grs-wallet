@@ -295,10 +295,10 @@
 
 <div class="flex flex-col gap-1.5 [@media(min-height:700px)]:gap-3 [@media(min-height:760px)]:gap-4">
 	{#if step === 'recipient'}
-		<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="text-2xl font-bold outline-none">{i18n.t('send.title')}</h2>
+		<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="text-2xl font-bold tracking-tight outline-none">{i18n.t('send.title')}</h2>
 
 		{#if cameraError}
-			<p class="rounded-2xl bg-line/40 p-4 text-lg text-muted" role="status">{i18n.error(cameraError)}</p>
+			<p class="rounded-lg border border-line bg-surface-2 p-4 text-lg text-muted" role="status">{i18n.error(cameraError)}</p>
 		{:else}
 			{#key scanKey}
 				<QrScanner {onscan} onerror={(code) => ((cameraError = code), (manualOpen = true))} />
@@ -331,10 +331,10 @@
 		<Button variant="ghost" onclick={() => close()}>{i18n.t('common.cancel')}</Button>
 	{:else if step === 'amount'}
 		<div class="flex items-center justify-between gap-3">
-			<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="shrink-0 text-2xl font-bold whitespace-nowrap outline-none">{i18n.t('send.amount')}</h2>
+			<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="shrink-0 text-2xl font-bold tracking-tight whitespace-nowrap outline-none">{i18n.t('send.amount')}</h2>
 			<button
 				type="button"
-				class="-mr-2 flex min-h-12 items-center gap-2 rounded-xl px-2 text-base text-muted active:bg-line/60 max-[600px]:min-h-11 max-[360px]:text-sm"
+				class="-mr-2 flex min-h-12 items-center gap-2 rounded-lg px-2 text-base text-muted active:bg-line/60 max-[600px]:min-h-11 max-[360px]:text-sm"
 				onclick={changeRecipient}
 			>
 				<span class="font-mono" data-testid="short-address">{shortAddress(address)}</span>
@@ -343,8 +343,8 @@
 		</div>
 
 		<div class="flex flex-col items-center gap-1 text-center">
-			<p class="text-4xl font-bold tabular-nums break-all max-[700px]:text-3xl max-[600px]:text-2xl" data-testid="amount" aria-live="polite" aria-atomic="true">{shownAmount}</p>
-			<p class="text-xl font-medium text-muted max-[700px]:text-base">GRS</p>
+			<p class="num text-4xl font-medium break-all [text-shadow:var(--glow-text)] max-[700px]:text-3xl max-[600px]:text-2xl" data-testid="amount" aria-live="polite" aria-atomic="true">{shownAmount}</p>
+			<p class="text-xl font-semibold tracking-[0.4em] text-accent max-[700px]:text-base">GRS</p>
 			<p class="text-base text-muted max-[700px]:text-sm" role="status">
 				{#if draft}
 					{i18n.t('send.feeApprox', { fee: i18n.amount(draft.fee) })}
@@ -369,7 +369,7 @@
 				<Button variant="secondary" class={SHORT} aria-pressed={isMax} onclick={toggleMax}>{i18n.t('send.max')}</Button>
 				<button
 					type="button"
-					class="flex min-h-12 items-center justify-center gap-2 rounded-2xl text-lg font-medium text-muted active:bg-line/60 max-[600px]:min-h-11"
+					class="flex min-h-12 items-center justify-center gap-2 rounded-lg text-base font-semibold tx-btn text-muted active:bg-line/60 max-[600px]:min-h-11"
 					aria-expanded={advancedOpen}
 					aria-controls="send-advanced"
 					onclick={() => (advancedOpen = !advancedOpen)}
@@ -400,31 +400,31 @@
 			<Button class={SHORT} disabled={!canNext} onclick={() => (step = 'confirm')}>{i18n.t('common.next')}</Button>
 		</div>
 	{:else if draft}
-		<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="text-2xl font-bold outline-none">{i18n.t('send.review')}</h2>
+		<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="text-2xl font-bold tracking-tight outline-none">{i18n.t('send.review')}</h2>
 
 		<dl class="flex flex-col gap-4">
 			<div class="flex flex-col gap-1">
-				<dt class="text-base font-medium text-muted">{i18n.t('send.address')}</dt>
-				<dd class="flex flex-wrap gap-x-2 font-mono text-lg break-all" data-testid="address">
+				<dt class="tx-label">{i18n.t('send.address')}</dt>
+				<dd class="flex flex-wrap gap-x-2 rounded-lg border border-line bg-surface-2 p-3 font-mono text-lg break-all" data-testid="address">
 					{#each groupAddress(draft.destination) as part}<span>{part}</span>{/each}
 				</dd>
 			</div>
 			<div class="flex flex-col gap-1">
-				<dt class="text-base font-medium text-muted">{i18n.t('send.amount')}</dt>
-				<dd class="text-3xl font-bold tabular-nums" data-testid="confirm-amount">{i18n.amount(draft.amount)} GRS</dd>
+				<dt class="tx-label">{i18n.t('send.amount')}</dt>
+				<dd class="num text-3xl font-medium [text-shadow:var(--glow-text)]" data-testid="confirm-amount">{i18n.amount(draft.amount)} GRS</dd>
 			</div>
 			<div class="flex items-baseline justify-between gap-3">
-				<dt class="text-base font-medium text-muted">{i18n.t('send.fee')}</dt>
-				<dd class="text-lg tabular-nums" data-testid="fee">{i18n.amount(draft.fee)} GRS</dd>
+				<dt class="tx-label">{i18n.t('send.fee')}</dt>
+				<dd class="num text-lg" data-testid="fee">{i18n.amount(draft.fee)} GRS</dd>
 			</div>
 			<div class="flex items-baseline justify-between gap-3 border-t border-line pt-3">
-				<dt class="text-base font-medium text-muted">{i18n.t('send.total')}</dt>
-				<dd class="text-lg font-semibold tabular-nums" data-testid="total">{i18n.amount(draft.total)} GRS</dd>
+				<dt class="tx-label">{i18n.t('send.total')}</dt>
+				<dd class="num text-lg font-semibold" data-testid="total">{i18n.amount(draft.total)} GRS</dd>
 			</div>
 		</dl>
 
 		{#each warnings as w (w)}
-			<p class="rounded-2xl border border-warning p-3 text-base font-medium text-warning" role="alert" data-testid="fee-warning">{i18n.t(w)}</p>
+			<p class="rounded-lg border border-warning p-3 text-base font-medium text-warning" role="alert" data-testid="fee-warning">{i18n.t(w)}</p>
 		{/each}
 
 		<p class="min-h-6 text-base text-danger" role="alert">{sendError}</p>

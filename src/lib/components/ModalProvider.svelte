@@ -151,7 +151,7 @@
 			type="button"
 			tabindex="-1"
 			aria-hidden="true"
-			class="absolute inset-0 animate-fade-in cursor-default bg-scrim"
+			class="absolute inset-0 animate-fade-in cursor-default bg-scrim backdrop-blur-[3px]"
 			onclick={onBackdrop}
 		></button>
 		<div
@@ -161,7 +161,7 @@
 			use:dialog={entry.id}
 			style:transform={drag?.id === entry.id ? `translateY(${drag.dy}px)` : undefined}
 			style:transition={drag?.id === entry.id ? 'none' : undefined}
-			class="relative flex max-h-[90dvh] w-full animate-sheet-up flex-col overflow-y-auto rounded-t-3xl bg-surface shadow-2xl outline-none transition-transform sm:max-w-md sm:animate-pop-in sm:rounded-3xl"
+			class="relative flex max-h-[90dvh] w-full animate-sheet-up flex-col overflow-y-auto rounded-t-[1.25rem] bg-surface ring-1 ring-line-strong/70 ring-inset shadow-[var(--sheet-shadow)] outline-none transition-transform sm:max-w-md sm:animate-pop-in sm:rounded-xl"
 		>
 			<!-- Sheet grab handle; hidden on wider screens where the modal is a centred card. -->
 			<div
@@ -172,7 +172,7 @@
 				onpointercancel={draggable ? dragEnd : undefined}
 				aria-hidden="true"
 			>
-				<span class="h-1.5 w-10 rounded-full bg-line"></span>
+				<span class="h-[3px] w-10 rounded-full bg-line-strong"></span>
 			</div>
 			<div class="p-6 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pt-6 sm:pb-6">
 				<Body {...entry.props} close={entry.resolve} setLocked={(v: boolean) => modal.setLocked(entry.id, v)} />

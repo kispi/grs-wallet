@@ -22,11 +22,11 @@
 </script>
 
 <div class="flex w-full flex-col gap-2 {extra}">
-	<label for={inputId} class="text-base font-medium text-muted">{label}</label>
+	<label for={inputId} class="tx-label">{label}</label>
 	<div
-		class="flex min-h-14 items-center rounded-2xl border bg-surface px-4 focus-within:border-accent {error
+		class="flex min-h-14 items-center rounded-lg border bg-surface-2 px-4 transition-shadow focus-within:border-accent focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_28%,transparent)] {error
 			? 'border-danger'
-			: 'border-line'}"
+			: 'border-line-strong/60'}"
 	>
 		<input
 			{...rest}
@@ -34,7 +34,7 @@
 			bind:value
 			aria-invalid={error ? true : undefined}
 			aria-describedby={describedBy}
-			class="min-w-0 flex-1 bg-transparent py-3 text-lg text-fg outline-none placeholder:text-muted"
+			class="min-w-0 flex-1 bg-transparent py-3 font-mono text-lg text-fg outline-none placeholder:text-muted"
 		/>
 		{@render trailing?.()}
 	</div>

@@ -11,7 +11,7 @@
 	{#each KEYS as key (key)}
 		<button
 			type="button"
-			class="min-h-12 rounded-2xl text-2xl max-[600px]:min-h-11 [@media(min-height:760px)]:min-h-14 font-semibold active:bg-line/60"
+			class="num min-h-12 rounded-lg border border-line bg-surface-2 text-2xl font-medium transition-colors duration-100 max-[600px]:min-h-11 [@media(min-height:760px)]:min-h-14 active:border-accent active:bg-accent-soft active:text-accent"
 			aria-label={key === 'back' ? i18n.t('common.delete') : undefined}
 			onclick={() => {
 				value = keypadPress(value, key);

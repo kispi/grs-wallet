@@ -17,12 +17,12 @@
 </script>
 
 <div class="flex flex-col gap-5">
-	<h2 data-modal-title class="text-2xl font-bold">{i18n.t('tx.title')}</h2>
+	<h2 data-modal-title class="text-2xl font-bold tracking-tight">{i18n.t('tx.title')}</h2>
 
 	<dl class="flex flex-col gap-4">
 		<div class="flex flex-col gap-1">
-			<dt class="text-base font-medium text-muted">{i18n.t('tx.amount')}</dt>
-			<dd class="text-3xl font-bold tabular-nums {view.direction === 'in' ? 'text-success' : ''}">
+			<dt class="tx-label">{i18n.t('tx.amount')}</dt>
+			<dd class="num text-3xl font-medium {view.direction === 'in' ? 'text-success' : ''}">
 				{view.sign}{i18n.amount(item.delta)} GRS
 			</dd>
 			{#if view.direction !== 'none'}
@@ -30,7 +30,7 @@
 			{/if}
 		</div>
 		<div class="flex flex-col gap-1">
-			<dt class="text-base font-medium text-muted">{i18n.t('tx.status')}</dt>
+			<dt class="tx-label">{i18n.t('tx.status')}</dt>
 			<dd class="text-lg">
 				{#if item.height > 0}
 					{i18n.t('tx.confirmedIn', { height: item.height })}
@@ -41,8 +41,8 @@
 			</dd>
 		</div>
 		<div class="flex flex-col gap-1">
-			<dt class="text-base font-medium text-muted">{i18n.t('tx.id')}</dt>
-			<dd class="font-mono text-base break-all select-all">{item.txid}</dd>
+			<dt class="tx-label">{i18n.t('tx.id')}</dt>
+			<dd class="rounded-lg border border-line bg-surface-2 p-3 font-mono text-sm break-all select-all">{item.txid}</dd>
 		</div>
 	</dl>
 

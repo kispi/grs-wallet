@@ -28,7 +28,7 @@
 
 <form class="flex flex-col gap-4" onsubmit={submit}>
 	<div class="flex flex-col gap-2">
-		<h2 data-modal-title class="text-2xl font-bold">{title ?? i18n.t('modal.passwordTitle')}</h2>
+		<h2 data-modal-title class="text-2xl font-bold tracking-tight">{title ?? i18n.t('modal.passwordTitle')}</h2>
 		{#if message}
 			<p class="text-lg text-muted">{message}</p>
 		{/if}
@@ -44,7 +44,7 @@
 		{#snippet trailing()}
 			<button
 				type="button"
-				class="-mr-2 inline-flex min-h-11 items-center rounded-xl px-3 text-base font-medium text-accent"
+				class="tx-label -mr-2 inline-flex min-h-11 items-center rounded-lg px-3 text-accent!"
 				aria-pressed={visible}
 				onclick={() => (visible = !visible)}
 			>
