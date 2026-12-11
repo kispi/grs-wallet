@@ -55,7 +55,9 @@ export function createBackStack(effects: BackStackEffects): BackStack {
 
 	function sync() {
 		if (consumers.length > 0) {
-			if (navigating) return; // navigated() re-syncs
+			// navigated() and the expected pop of our own back() re-sync. Pushing while a traversal is still in
+			// flight would land the new entry on the wrong side of it.
+			if (navigating || expectPop > 0) return;
 			// A consumer registered right after another left reuses the entry instead of racing the async back.
 			pendingBack?.();
 			pendingBack = null;
@@ -65,6 +67,8 @@ export function createBackStack(effects: BackStackEffects): BackStack {
 			}
 			return;
 		}
+		// A Back pressed while this deferred back() is still in flight is a Back from the page below (the sheet was
+		// already closed by its own button), so leaving the site is the intended result.
 		if (layer && !pendingBack) {
 			pendingBack = effects.schedule(() => {
 				pendingBack = null;
@@ -95,6 +99,7 @@ export function createBackStack(effects: BackStackEffects): BackStack {
 		pop() {
 			if (expectPop > 0) {
 				expectPop -= 1;
+				if (expectPop === 0) sync(); // consumers that registered while the back was in flight get their entry now
 				return;
 			}
 			if (!layer) return; // Forward onto a leftover entry, or a pop that is not ours: harmless
