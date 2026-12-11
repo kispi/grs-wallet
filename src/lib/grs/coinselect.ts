@@ -45,7 +45,7 @@ export function selectCoins(args: {
 	changeScript: Uint8Array;
 }): { inputs: Utxo[]; outputs: TxOut[]; fee: bigint } {
 	const { utxos, destination, amount, feeRate, changeScript } = args;
-	if (!Number.isFinite(feeRate) || feeRate < 0) throw new SendError('send.amount');
+	if (!Number.isFinite(feeRate) || feeRate < 0) throw new SendError('send.feeRate');
 	if (amount !== 'max') {
 		if (amount <= 0n) throw new SendError('send.amount');
 		if (amount < DUST) throw new SendError('send.dust');

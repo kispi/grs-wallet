@@ -108,8 +108,8 @@ describe('selectCoins', () => {
 		expect(code(() => run([utxo(1_000_000n)], DUST - 1n))).toBe('send.dust');
 		expect(code(() => run([utxo(1_000_000n)], 0n))).toBe('send.amount');
 		expect(code(() => run([utxo(1_000_000n)], -5n))).toBe('send.amount');
-		expect(code(() => run([utxo(1_000_000n)], 100_000n, Number.NaN))).toBe('send.amount');
-		expect(code(() => run([utxo(1_000_000n)], 100_000n, -1))).toBe('send.amount');
+		expect(code(() => run([utxo(1_000_000n)], 100_000n, Number.NaN))).toBe('send.feeRate');
+		expect(code(() => run([utxo(1_000_000n)], 100_000n, -1))).toBe('send.feeRate');
 	});
 
 	it("'max' spends everything to one output", () => {

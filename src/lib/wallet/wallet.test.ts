@@ -119,6 +119,21 @@ describe('wallet lifecycle', () => {
 });
 
 describe('prepareSend', () => {
+	it('is backend.offline, not send.insufficient, before the wallet is loaded or first synced', async () => {
+		const early = newWallet();
+		await expect(early.prepareSend({ destination: dest, amount: 1_000n, feeRate: 1 })).rejects.toMatchObject({
+			code: 'backend.offline'
+		});
+		chain.online = false;
+		const unsynced = newWallet();
+		await unsynced.init();
+		await unsynced.create(TEST_MNEMONIC, PASSWORD);
+		await expect(unsynced.refresh()).rejects.toMatchObject({ code: 'backend.offline' });
+		await expect(unsynced.prepareSend({ destination: dest, amount: 1_000n, feeRate: 1 })).rejects.toMatchObject({
+			code: 'backend.offline'
+		});
+	});
+
 	it('defaults the fee rate to the relay fee', async () => {
 		const w = await readyWallet();
 		chain.feeRate = 3;
@@ -160,6 +175,12 @@ describe('send', () => {
 		expect(w.sending).toBe(false);
 		expect(w.snapshot?.history[0].txid).toBe(id);
 		expect(w.snapshot?.history[0].delta).toBe(-(40_000n + draft.fee));
+	});
+
+	it('send on a wallet that is not loaded is backend.offline', async () => {
+		const w = await readyWallet();
+		const draft = await w.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
+		await expect(newWallet().send(draft, PASSWORD)).rejects.toMatchObject({ code: 'backend.offline' });
 	});
 
 	it('a wrong password never reaches the network', async () => {

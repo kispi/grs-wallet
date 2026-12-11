@@ -141,7 +141,8 @@ class Wallet {
 	async prepareSend(input: { destination: string; amount: bigint | 'max'; feeRate?: number }): Promise<Draft> {
 		if (this.#sending || (await storage.get('pendingBroadcast'))) throw new SendError('send.inProgress');
 		const backend = this.#backend;
-		if (!backend || !this.#xpubs || !this.#snapshot) throw new SendError('send.insufficient');
+		// Not loaded or not yet synced is not "no money": report it as unreachable so the person just waits.
+		if (!backend || !this.#xpubs || !this.#snapshot) throw new BackendError('backend.offline');
 		let feeRate = input.feeRate;
 		if (feeRate === undefined) {
 			feeRate = await backend.relayFeeRate();
@@ -265,7 +266,7 @@ class Wallet {
 
 	async #signAndBroadcast(draft: Draft, password: string): Promise<string> {
 		const backend = this.#backend;
-		if (!backend || !this.#vault) throw new SendError('send.insufficient');
+		if (!backend || !this.#vault) throw new BackendError('backend.offline');
 		if (await storage.get('pendingBroadcast')) throw new SendError('send.inProgress');
 
 		// Every coin must still be spendable as far as this wallet knows: a draft built before an earlier payment,
