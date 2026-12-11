@@ -59,7 +59,7 @@
 	<div class="flex flex-col items-center gap-2">
 		<button
 			type="button"
-			class="inline-flex min-h-11 items-center px-2 text-base text-muted underline"
+			class="inline-flex min-h-11 items-center rounded-full px-4 text-base font-medium text-muted"
 			aria-expanded={forgotOpen}
 			onclick={() => (forgotOpen = !forgotOpen)}
 		>

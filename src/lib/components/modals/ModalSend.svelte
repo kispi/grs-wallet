@@ -340,7 +340,7 @@
 				href={explorerUrl}
 				target="_blank"
 				rel="noopener noreferrer"
-				class="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-lg border border-line-strong bg-accent-soft px-4 text-base font-bold tx-btn text-accent transition duration-150 hover:border-accent active:scale-[0.98] active:brightness-95"
+				class="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-accent-soft px-5 text-base font-semibold tx-btn text-accent transition duration-150 active:scale-[0.97]"
 			>
 				{i18n.t('tx.explorer')}
 				<svg viewBox="0 0 24 24" class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" /></svg>
@@ -351,7 +351,7 @@
 		<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="text-2xl font-bold tracking-tight outline-none">{i18n.t('send.title')}</h2>
 
 		{#if cameraError}
-			<p class="rounded-lg border border-line bg-surface-2 p-4 text-lg text-muted" role="status">{i18n.error(cameraError)}</p>
+			<p class="rounded-2xl bg-card p-4 text-base text-muted shadow-card" role="status">{i18n.error(cameraError)}</p>
 		{:else}
 			{#key scanKey}
 				<QrScanner {onscan} onerror={(code) => ((cameraError = code), (manualOpen = true))} />
@@ -375,6 +375,7 @@
 					autocomplete="off"
 					autocapitalize="none"
 					spellcheck={false}
+					mono
 				/>
 			</form>
 		{:else}
@@ -387,7 +388,7 @@
 			<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="shrink-0 text-2xl font-bold tracking-tight whitespace-nowrap outline-none">{i18n.t('send.amount')}</h2>
 			<button
 				type="button"
-				class="-mr-2 flex min-h-12 items-center gap-2 rounded-lg px-2 text-base text-muted active:bg-line/60 max-[600px]:min-h-11 max-[360px]:text-sm"
+				class="-mr-2 flex min-h-12 items-center gap-2 rounded-full px-3 text-base text-muted max-[600px]:min-h-11 max-[360px]:text-sm"
 				onclick={changeRecipient}
 			>
 				<span class="font-mono" data-testid="short-address">{shortAddress(address)}</span>
@@ -399,13 +400,13 @@
 			<div class="fit-box">
 				<p class="num fit-num text-center leading-none font-medium [@media(min-height:601px)]:leading-tight [--fit-max:1.5rem] [text-shadow:var(--glow-text)] [@media(min-height:601px)]:[--fit-max:1.875rem] [@media(min-height:701px)]:[--fit-max:2.25rem]" style:--n={shownAmount.length} data-testid="amount" aria-live="polite" aria-atomic="true">{shownAmount}</p>
 			</div>
-			<p class="pl-[0.4em] text-sm font-semibold tracking-[0.4em] text-accent [@media(min-height:601px)]:text-base [@media(min-height:701px)]:text-xl">GRS</p>
+			<p class="text-sm font-bold tracking-wider text-accent [@media(min-height:601px)]:text-base [@media(min-height:701px)]:text-lg">GRS</p>
 			<p class="text-base text-muted max-[700px]:text-sm" role="status">
 				{#if draft}
 					{i18n.t('send.feeApprox', { fee: i18n.amount(draft.fee) })}
 				{:else if syncFailed}
 					{i18n.t('send.syncFailed')}
-					<button type="button" class="ml-1 inline-flex min-h-11 items-center px-2 font-medium text-accent underline" onclick={retrySync}>{i18n.t('common.retry')}</button>
+					<button type="button" class="ml-1 inline-flex min-h-11 items-center rounded-full px-3 font-semibold text-accent" onclick={retrySync}>{i18n.t('common.retry')}</button>
 				{:else if syncing}
 					{i18n.t('send.syncing')}
 				{:else if preparing}
@@ -424,7 +425,7 @@
 				<Button variant="secondary" class={SHORT} aria-pressed={isMax} onclick={toggleMax}>{i18n.t('send.max')}</Button>
 				<button
 					type="button"
-					class="flex min-h-12 items-center justify-center gap-2 rounded-lg text-base font-semibold tx-btn text-muted active:bg-line/60 max-[600px]:min-h-11"
+					class="flex min-h-12 items-center justify-center gap-2 rounded-2xl text-base font-semibold tx-btn text-muted max-[600px]:min-h-11"
 					aria-expanded={advancedOpen}
 					aria-controls="send-advanced"
 					onclick={() => (advancedOpen = !advancedOpen)}
@@ -460,7 +461,7 @@
 		<dl class="flex flex-col gap-4">
 			<div class="flex flex-col gap-1">
 				<dt class="tx-label">{i18n.t('send.address')}</dt>
-				<dd class="flex flex-wrap gap-x-2 rounded-lg border border-line bg-surface-2 p-3 font-mono text-lg break-all" data-testid="address">
+				<dd class="flex flex-wrap gap-x-2 rounded-2xl bg-card p-4 font-mono text-lg break-all shadow-card select-text" data-testid="address">
 					{#each groupAddress(draft.destination) as part}<span>{part}</span>{/each}
 				</dd>
 			</div>

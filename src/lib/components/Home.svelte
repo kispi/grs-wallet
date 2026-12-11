@@ -10,7 +10,7 @@
 	import ModalReceive from '#lib/components/modals/ModalReceive.svelte';
 	import ModalTxDetail from '#lib/components/modals/ModalTxDetail.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
-	import MarkHalo from '#lib/components/ui/MarkHalo.svelte';
+	import GrsMark from '#lib/components/ui/GrsMark.svelte';
 
 	interface Props {
 		/** Opens the send sheet; Task 14 supplies it. */
@@ -77,6 +77,10 @@
 	onDestroy(() => clearTimeout(arrivedTimer));
 	const pending = $derived(snapshot?.pending ?? 0n);
 	const history = $derived(snapshot?.history ?? []);
+	// Until the first sync of a fresh wallet there is nothing to show yet: a shimmer says so, "0" and "no transactions" would lie.
+	const waiting = $derived(!wallet.synced && (wallet.connection === 'connecting' || (wallet.connection === 'connected' && !wallet.syncError)));
+	const loadingBalance = $derived(waiting && snapshot === null);
+	const loadingHistory = $derived(waiting && history.length === 0);
 
 	// The wallet already refreshes on every new block; coming back to the tab covers a sleeping connection.
 	function onVisibility() {
@@ -89,113 +93,139 @@
 
 <svelte:document onvisibilitychange={onVisibility} />
 
-<div class="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col px-5">
-	<header class="flex min-h-16 shrink-0 items-center justify-between gap-3">
-		<span
-			class="mr-2.5 -ml-0.5 size-2 shrink-0 rounded-full {wallet.connection === 'connecting'
-				? 'animate-dot-pulse bg-warning'
-				: wallet.connection === 'offline'
-					? 'bg-danger'
-					: 'bg-accent shadow-[0_0_10px_var(--accent)]'}"
-			aria-hidden="true"
-		></span>
-		<p class="num mr-auto text-sm tracking-normal text-muted" role="status">
-			{#if wallet.connection === 'connecting'}
-				{i18n.t('home.connecting')}
-			{:else if wallet.connection === 'offline'}
-				{i18n.t('home.offline')}
-			{:else if wallet.syncError}
-				{i18n.t('home.syncFailed')}
-				<button type="button" class="inline-flex min-h-11 items-center px-2 font-medium text-accent underline" onclick={() => void wallet.refresh().catch(() => {})}>{i18n.t('common.retry')}</button>
+<div class="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col px-4">
+	<!-- Top app bar: the brand on the left with the connection state beside it, settings on the right. -->
+	<header class="flex h-16 shrink-0 items-center gap-3">
+		<GrsMark class="size-9 shrink-0" />
+		<p class="flex min-w-0 items-center gap-2 text-sm text-muted" role="status">
+			<span
+				class="size-2 shrink-0 rounded-full {wallet.connection === 'connecting'
+					? 'animate-dot-pulse bg-warning'
+					: wallet.connection === 'offline'
+						? 'bg-danger'
+						: 'bg-success'}"
+				aria-hidden="true"
+			></span>
+			<span class="min-w-0 leading-tight">
+				{#if wallet.connection === 'connecting'}
+					{i18n.t('home.connecting')}
+				{:else if wallet.connection === 'offline'}
+					{i18n.t('home.offline')}
+				{:else if wallet.connection === 'connected' && wallet.syncError}
+					{i18n.t('home.syncFailed')}
+				{/if}
+			</span>
+			{#if wallet.connection === 'connected' && wallet.syncError}
+				<button type="button" class="inline-flex min-h-11 items-center rounded-full px-3 font-semibold text-accent" onclick={() => void wallet.refresh().catch(() => {})}>{i18n.t('common.retry')}</button>
 			{/if}
 		</p>
 		<button
 			type="button"
-			class="-mr-3 inline-flex size-12 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:text-accent active:bg-accent-soft active:text-accent"
+			class="ml-auto -mr-2 inline-flex size-12 shrink-0 items-center justify-center rounded-full text-muted transition-transform duration-150 active:scale-90"
 			aria-label={i18n.t('home.settings')}
 			onclick={onsettings}
 		>
-			<svg viewBox="0 0 24 24" class="size-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
-				<path d="M10.4 4.6 L10.8 2.1 L13.2 2.1 L13.6 4.6 L16.1 5.6 L18.2 4.1 L19.9 5.8 L18.4 7.9 L19.4 10.4 L21.9 10.8 L21.9 13.2 L19.4 13.6 L18.4 16.1 L19.9 18.2 L18.2 19.9 L16.1 18.4 L13.6 19.4 L13.2 21.9 L10.8 21.9 L10.4 19.4 L7.9 18.4 L5.8 19.9 L4.1 18.2 L5.6 16.1 L4.6 13.6 L2.1 13.2 L2.1 10.8 L4.6 10.4 L5.6 7.9 L4.1 5.8 L5.8 4.1 L7.9 5.6Z" />
-				<circle cx="12" cy="12" r="3" />
+			<svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
+				<path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
 			</svg>
 		</button>
 	</header>
 
-	<section
-		class="hud cut flex shrink-0 flex-col items-center gap-0.5 rounded-sm px-4 pt-7 pb-6 text-center"
-		aria-label={i18n.t('home.balance')}
-	>
-		<span class="ticks absolute inset-x-4 top-3 h-1.5 opacity-60" aria-hidden="true"></span>
+	<!-- The balance card. -->
+	<section class="hero flex shrink-0 flex-col gap-1 rounded-3xl px-6 pt-5 pb-6 shadow-raised" aria-label={i18n.t('home.balance')}>
 		{#key celebration}
 			{#if celebration > 0}
-				<span class="animate-light-sweep pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-[linear-gradient(100deg,transparent,color-mix(in_srgb,var(--accent)_26%,transparent),transparent)]" aria-hidden="true"></span>
+				<span class="animate-light-sweep pointer-events-none absolute inset-y-0 left-0 z-10 w-1/3 bg-[linear-gradient(100deg,transparent,rgb(255_255_255/0.28),transparent)]" aria-hidden="true"></span>
 			{/if}
-			<MarkHalo class="mb-2 size-16 {celebration > 0 ? 'animate-halo-pulse' : ''}" ticks={false} />
 		{/key}
-		<div class="fit-box">
-			<p class="num fit-num animate-rise-in leading-tight font-medium [text-shadow:var(--glow-text)]" style:--n={Math.max(shownText.length, balanceText.length)} data-testid="balance"><span aria-hidden="true">{shownText}</span><span class="sr-only">{balanceText}</span></p>
+		<div class="relative z-[2] flex items-center justify-between gap-3">
+			<p class="text-sm font-medium text-(--hero-fg-soft)">{i18n.t('home.balance')}</p>
+			<span class="rounded-full bg-white/18 px-3 py-0.5 text-xs font-bold tracking-wider">GRS</span>
 		</div>
-		<p class="pl-[0.4em] text-sm font-semibold tracking-[0.4em] text-accent">GRS</p>
+		<div class="fit-box relative z-[2] mt-2">
+			{#if loadingBalance}
+				<div class="skeleton my-2 h-10 w-3/4 rounded-xl bg-white/20" data-testid="balance-loading" role="status" aria-label={i18n.t('home.connecting')}></div>
+			{:else}
+				<p class="num fit-num animate-rise-in text-left leading-tight font-semibold" style:--n={Math.max(shownText.length, balanceText.length)} data-testid="balance"><span aria-hidden="true">{shownText}</span><span class="sr-only">{balanceText}</span></p>
+			{/if}
+		</div>
 		{#if pending > 0n}
-			<p class="num mt-2 text-sm tracking-normal text-muted">{i18n.t('home.receiving')} {'+' + i18n.amount(pending)} GRS</p>
+			<p class="num relative z-[2] mt-3 inline-flex items-center gap-2 self-start rounded-full bg-white/16 py-1 pr-3 pl-2.5 text-sm font-medium">
+				<span class="size-1.5 animate-dot-pulse rounded-full bg-current" aria-hidden="true"></span>{i18n.t('home.receiving')} {'+' + i18n.amount(pending)} GRS
+			</p>
 		{/if}
 	</section>
 
-	<main class="relative mt-5 min-h-0 flex-1 overflow-y-auto" aria-label={i18n.t('home.history')}>
-		{#if history.length === 0}
-			<div class="mt-6 flex flex-col items-center gap-4 rounded-lg border border-dashed border-line-strong/60 px-4 py-9 text-center">
-				<svg viewBox="0 0 48 48" class="size-12 text-accent/70" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-					<circle cx="24" cy="24" r="6" />
-					<circle cx="24" cy="24" r="14" stroke-dasharray="3 5" />
-					<path d="M24 3v8M24 37v8M3 24h8M37 24h8" stroke-linecap="square" />
-				</svg>
-				<p class="text-lg text-muted">{i18n.t('home.historyEmpty')}</p>
+	<main class="relative mt-6 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain pb-3" aria-label={i18n.t('home.history')}>
+		<h2 class="px-2 text-sm font-semibold text-muted">{i18n.t('home.history')}</h2>
+		{#if loadingHistory}
+			<ul class="flex flex-col divide-y divide-line/60 overflow-hidden rounded-2xl bg-card shadow-card" aria-hidden="true">
+				{#each [0, 1, 2] as i (i)}
+					<li class="flex h-[4.5rem] items-center gap-4 px-4">
+						<span class="skeleton size-11 shrink-0 rounded-full"></span>
+						<span class="flex flex-1 flex-col gap-2">
+							<span class="skeleton h-3.5 w-24"></span>
+							<span class="skeleton h-3 w-32"></span>
+						</span>
+						<span class="skeleton h-4 w-20"></span>
+					</li>
+				{/each}
+			</ul>
+		{:else if history.length === 0}
+			<div class="flex flex-col items-center gap-4 rounded-2xl bg-card px-6 py-10 text-center shadow-card">
+				<span class="inline-flex size-16 items-center justify-center rounded-full bg-accent-soft text-accent">
+					<svg viewBox="0 0 24 24" class="size-8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M7 17 17 7M8 7h9v9" transform="rotate(180 12 12)" />
+						<path d="M4 20h16" />
+					</svg>
+				</span>
+				<p class="text-base text-muted">{i18n.t('home.historyEmpty')}</p>
 			</div>
 		{:else}
-			<ul class="flex flex-col divide-y divide-line/70">
+			<ul class="flex flex-col divide-y divide-line/60 overflow-hidden rounded-2xl bg-card shadow-card">
 				{#each history as item (item.txid)}
 					{@const view = rowView(item)}
-					<li class={arrivedIds.has(item.txid) ? 'animate-arrive-row rounded-md' : ''}>
+					<li class={arrivedIds.has(item.txid) ? 'animate-arrive-row' : ''}>
 						<button
 							type="button"
-							class="flex min-h-16 w-full items-center gap-4 rounded-md px-2 text-left transition-colors hover:bg-accent-soft/60 focus-visible:outline-offset-[-2px] active:bg-accent-soft"
+							class="flex min-h-[4.5rem] w-full items-center gap-4 px-4 text-left transition-colors duration-100 focus-visible:outline-offset-[-2px] active:bg-accent-soft/50"
 							onclick={() => detail(item)}
 						>
 							<span
-								class="inline-flex size-10 shrink-0 items-center justify-center rounded-md border {view.status.kind === 'pending' ? 'border-dashed' : ''} {view.direction ===
+								class="inline-flex size-11 shrink-0 items-center justify-center rounded-full {view.status.kind === 'pending' ? 'ring-2 ring-warning/50 ring-inset' : ''} {view.direction ===
 								'in'
-									? 'border-success/45 bg-success/10 text-success'
+									? 'bg-success/14 text-success'
 									: view.direction === 'out'
-										? 'border-accent/45 bg-accent-soft text-accent'
-										: 'border-line-strong/60 bg-surface-2 text-muted'}"
+										? 'bg-accent-soft text-accent'
+										: 'bg-surface-2 text-muted'}"
 								aria-hidden="true"
 							>
-								<svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square">
+								<svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
 									{#if view.direction === 'in'}
-										<path d="M17 7 7 17M7 8v9h9" />
+										<path d="M12 5v14M6 13l6 6 6-6" />
 									{:else if view.direction === 'out'}
-										<path d="M7 17 17 7M8 7h9v9" />
+										<path d="M12 19V5M6 11l6-6 6 6" />
 									{:else}
 										<circle cx="12" cy="12" r="1.5" />
 									{/if}
 								</svg>
 							</span>
 							<span class="flex min-w-0 flex-1 flex-col">
-								<span class="fit-box block">
-									<span class="num fit-num block font-medium [--fit-max:1.125rem] {view.direction === 'in' ? 'text-success' : ''}" style:--n={(view.sign + i18n.amount(item.delta)).length + 4}>
-										{#if view.direction !== 'none'}<span class="sr-only"
-												>{view.direction === 'in' ? i18n.t('home.received') : i18n.t('home.sent')}
-											</span>{/if}{view.sign}{i18n.amount(item.delta)} GRS
-									</span>
+								<span class="truncate text-base font-semibold">
+									{view.direction === 'in' ? i18n.t('home.received') : view.direction === 'out' ? i18n.t('home.sent') : i18n.t('tx.title')}
 								</span>
 								{#if view.status.kind === 'pending'}
-									<span class="flex items-center gap-2 text-sm font-medium text-warning">
-										<span class="size-1.5 animate-dot-pulse rounded-full bg-current" aria-hidden="true"></span>{i18n.t('home.pending')}
+									<span class="flex items-start gap-2 text-sm leading-tight font-medium text-warning">
+										<span class="mt-1.5 size-1.5 shrink-0 animate-dot-pulse rounded-full bg-current" aria-hidden="true"></span>{i18n.t('home.pending')}
 									</span>
 								{:else if view.status.time !== null}
-									<span class="num text-sm tracking-normal text-muted">{i18n.dateTime(view.status.time)}</span>
+									<span class="num text-sm leading-tight text-muted">{i18n.dateTime(view.status.time)}</span>
 								{/if}
+							</span>
+							<span class="num shrink-0 text-right text-base font-semibold whitespace-nowrap {view.direction === 'in' ? 'text-success' : ''}">
+								{view.sign}{i18n.amount(item.delta)}
+								<span class="text-xs font-semibold text-muted">GRS</span>
 							</span>
 						</button>
 					</li>
@@ -204,13 +234,13 @@
 		{/if}
 	</main>
 
-	<footer class="flex shrink-0 gap-3 border-t border-line/70 bg-bg/80 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] backdrop-blur-md">
+	<footer class="-mx-4 flex shrink-0 gap-3 bg-bg/90 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-1px_0_var(--line)] backdrop-blur-md">
 		<Button class="min-w-0 flex-1 basis-0" onclick={receive}>
-			<svg viewBox="0 0 24 24" class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M17 7 7 17M7 8v9h9" /></svg>
+			<svg viewBox="0 0 24 24" class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
 			{i18n.t('home.receive')}
 		</Button>
 		<Button variant="secondary" class="min-w-0 flex-1 basis-0" onclick={onsend}>
-			<svg viewBox="0 0 24 24" class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg>
+			<svg viewBox="0 0 24 24" class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
 			{i18n.t('home.send')}
 		</Button>
 	</footer>

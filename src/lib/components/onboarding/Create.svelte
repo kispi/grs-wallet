@@ -20,6 +20,12 @@
 	const positions = pickQuizPositions(Math.random);
 
 	let step = $state<'words' | 'quiz' | 'password'>('words');
+	/** Which way the next screen slides in. */
+	let direction = $state<'forward' | 'back'>('forward');
+	function go(next: typeof step, dir: 'forward' | 'back' = 'forward') {
+		direction = dir;
+		step = next;
+	}
 	let saved = $state(false);
 	let answers = $state<string[]>(Array.from({ length: QUIZ_SIZE }, () => ''));
 	let wrong = $state<boolean[]>([]);
@@ -29,8 +35,8 @@
 	/** One step back, for the on-screen button and the system Back alike. Refused while the wallet is being created. */
 	function back(): boolean | void {
 		if (busy) return false;
-		if (step === 'password') step = 'quiz';
-		else if (step === 'quiz') step = 'words';
+		if (step === 'password') go('quiz', 'back');
+		else if (step === 'quiz') go('words', 'back');
 		else onback();
 	}
 
@@ -44,7 +50,7 @@
 
 	function submitQuiz() {
 		wrong = checkQuiz(mnemonic, positions, answers).map((ok) => !ok);
-		if (!wrong.some(Boolean)) step = 'password';
+		if (!wrong.some(Boolean)) go('password');
 	}
 
 	async function create(password: string) {
@@ -68,15 +74,16 @@
 		title={i18n.t('onboarding.mnemonicTitle')}
 		caption={i18n.t('onboarding.createStepWords')}
 		onback={back}
-		onsubmit={() => saved && (step = 'quiz')}
+		{direction}
+		onsubmit={() => saved && go('quiz')}
 	>
 		<MnemonicGrid {words} />
-		<div class="flex flex-col gap-2 rounded-lg border border-warning/50 bg-warning/10 p-4 text-base">
+		<div class="flex flex-col gap-2 rounded-2xl bg-warning/12 p-4 text-base">
 			<p class="font-semibold">{i18n.t('onboarding.mnemonicWarning')}</p>
 			<p>{i18n.t('onboarding.mnemonicNever')}</p>
 			<p>{i18n.t('onboarding.mnemonicLost')}</p>
 		</div>
-		<label class="flex min-h-12 items-center gap-3 text-lg font-medium">
+		<label class="flex min-h-12 items-center gap-3 rounded-2xl bg-card p-3 text-base font-medium shadow-card">
 			<input type="checkbox" class="size-6 accent-accent" bind:checked={saved} />
 			{i18n.t('onboarding.mnemonicSaved')}
 		</label>
@@ -89,6 +96,7 @@
 		title={i18n.t('onboarding.quizTitle')}
 		caption={i18n.t('onboarding.createStepQuiz')}
 		onback={back}
+		{direction}
 		onsubmit={submitQuiz}
 	>
 		<p class="text-lg text-muted">{i18n.t('onboarding.mnemonicCheck')}</p>
@@ -117,6 +125,7 @@
 		{busy}
 		error={createError}
 		onback={back}
+		{direction}
 		onsubmit={create}
 	/>
 {/if}

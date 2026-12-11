@@ -20,11 +20,12 @@
 		...rest
 	}: Props = $props();
 
+	// Press ripples come from the root layout (lib/ui/ripple.ts); here only the resting look and the press scale.
 	const VARIANTS: Record<Variant, string> = {
-		primary: 'bg-accent text-accent-fg shadow-glow hover:brightness-110 active:brightness-90 disabled:shadow-none disabled:hover:brightness-100',
-		secondary: 'border border-line-strong bg-accent-soft text-accent hover:border-accent active:brightness-95 disabled:hover:border-line-strong',
-		danger: 'border border-danger/70 bg-danger/10 text-danger hover:border-danger hover:bg-danger/18 active:bg-danger/25',
-		ghost: 'bg-transparent text-muted hover:bg-line/40 hover:text-fg active:bg-line/60'
+		primary: 'bg-accent text-accent-fg shadow-glow disabled:shadow-none hover:brightness-110 disabled:hover:brightness-100',
+		secondary: 'bg-accent-soft text-accent hover:brightness-95 disabled:hover:brightness-100',
+		danger: 'bg-danger/12 text-danger hover:bg-danger/18',
+		ghost: 'bg-transparent text-accent hover:bg-accent-soft/60'
 	};
 </script>
 
@@ -32,7 +33,8 @@
 	{type}
 	disabled={disabled || loading}
 	aria-busy={loading}
-	class="relative inline-flex min-h-14 w-full items-center justify-center rounded-lg px-4 text-base font-bold tx-btn transition duration-150 active:scale-[0.98] disabled:opacity-50 {VARIANTS[
+	data-haptic
+	class="relative inline-flex min-h-14 w-full items-center justify-center rounded-2xl px-5 text-base font-semibold tx-btn transition duration-150 ease-out active:scale-[0.97] disabled:opacity-45 {VARIANTS[
 		variant
 	]} {extra}"
 	{...rest}

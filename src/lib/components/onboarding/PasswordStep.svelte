@@ -14,9 +14,10 @@
 		error?: string;
 		onback: () => void;
 		onsubmit: (password: string) => void;
+		direction?: 'forward' | 'back';
 	}
 
-	let { caption, submitLabel, busy, error = '', onback, onsubmit }: Props = $props();
+	let { caption, submitLabel, busy, error = '', onback, onsubmit, direction = 'forward' }: Props = $props();
 
 	let password = $state('');
 	let confirm = $state('');
@@ -44,7 +45,7 @@
 	</button>
 {/snippet}
 
-<Screen title={i18n.t('onboarding.passwordTitle')} {caption} {onback} onsubmit={submit} {busy}>
+<Screen title={i18n.t('onboarding.passwordTitle')} {caption} {onback} onsubmit={submit} {busy} {direction}>
 	<p class="text-lg text-muted">{i18n.t('onboarding.passwordHint')}</p>
 	<div class="flex flex-col">
 		<Field
@@ -74,7 +75,7 @@
 		{#if busy}
 			<p class="text-center text-base text-muted" role="status">{i18n.t('onboarding.creating')}</p>
 		{:else if error}
-			<p class="rounded-lg border border-danger p-3 text-center text-base font-medium text-danger" role="alert" data-testid="create-error">{error}</p>
+			<p class="rounded-2xl bg-danger/10 p-3 text-center text-base font-medium text-danger" role="alert" data-testid="create-error">{error}</p>
 		{/if}
 		<Button type="submit" loading={busy} disabled={!ready}>{submitLabel}</Button>
 	{/snippet}
