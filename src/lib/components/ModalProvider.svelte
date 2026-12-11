@@ -29,43 +29,30 @@
 </script>
 
 <script lang="ts">
-	import { untrack } from 'svelte';
-	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
 	import { DRAG_CLOSE_PX, modal } from '#lib/modal.svelte.js';
+	import { createModalHistory } from '#lib/modalHistory.js';
 
 	const top = $derived(modal.stack.at(-1));
-	const depth = $derived(page.state.modalDepth ?? 0);
 
-	// Each open modal owns one history entry so the back button closes it instead of leaving the page.
-	let pushed = 0; // entries we believe exist on top of the page's own
-	let inflight = 0; // pushes whose navigation has not finished
+	// One history entry for the whole layer. SvelteKit ignores pops between entries that carry the same
+	// history index, so the entry is a native push of the current state (pushState from $app/navigation is
+	// async and would reintroduce races).
+	const history_ = createModalHistory({
+		push: () => history.pushState(history.state, ''),
+		back: () => history.back(),
+		schedule: (fn) => {
+			const t = setTimeout(fn, 0);
+			return () => clearTimeout(t);
+		}
+	});
 
 	$effect(() => {
-		const length = modal.stack.length;
-		const current = depth;
-		untrack(() => {
-			if (length > pushed) {
-				while (pushed < length) {
-					pushed += 1;
-					inflight += 1;
-					void goto(page.url.href, {
-						state: { modalDepth: pushed },
-						shallow: true,
-						reset: false
-					}).finally(() => (inflight -= 1));
-				}
-			} else if (length < pushed) {
-				const n = pushed - length;
-				pushed = length;
-				history.go(-n);
-			} else if (inflight === 0 && current < pushed) {
-				// The user went back (or the route changed): close what no longer has a history entry.
-				pushed = current;
-				while (modal.stack.length > current) modal.stack.at(-1)?.resolve(undefined);
-			}
-		});
+		history_.onStackChange(modal.stack.length);
 	});
+
+	function onPopState() {
+		if (history_.onPop() === 'close-top') top?.resolve(undefined);
+	}
 
 	// Lock page scroll behind the overlay.
 	$effect(() => {
@@ -126,7 +113,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window onkeydown={onKeydown} onpopstate={onPopState} />
 
 {#each modal.stack as entry, i (entry.id)}
 	{@const Body = entry.component}

@@ -1,0 +1,105 @@
+import { beforeEach, expect, test } from 'vitest';
+import { createModalHistory, type ModalHistory } from '#lib/modalHistory.js';
+
+let calls: string[];
+let queue: { fn: () => void; cancelled: boolean }[];
+let h: ModalHistory;
+
+/** Runs every scheduled callback that was not cancelled. */
+function flush() {
+	const run = queue;
+	queue = [];
+	for (const t of run) if (!t.cancelled) t.fn();
+}
+
+beforeEach(() => {
+	calls = [];
+	queue = [];
+	h = createModalHistory({
+		push: () => calls.push('push'),
+		back: () => calls.push('back'),
+		schedule: (fn) => {
+			const t = { fn, cancelled: false };
+			queue.push(t);
+			return () => (t.cancelled = true);
+		}
+	});
+});
+
+test('opening the first modal pushes one entry', () => {
+	h.onStackChange(1);
+	expect(calls).toEqual(['push']);
+});
+
+test('open then user Back closes the top and clears the layer', () => {
+	h.onStackChange(1);
+	expect(h.onPop()).toBe('close-top');
+	h.onStackChange(0);
+	flush();
+	expect(calls).toEqual(['push']); // no back: the entry is already gone
+	expect(h.onPop()).toBe('ignore');
+});
+
+test('open then close issues exactly one back, and its pop is ignored', () => {
+	h.onStackChange(1);
+	h.onStackChange(0);
+	expect(calls).toEqual(['push']); // back is deferred
+	flush();
+	expect(calls).toEqual(['push', 'back']);
+	expect(h.onPop()).toBe('ignore');
+	expect(h.onPop()).toBe('ignore'); // nothing left to close either
+});
+
+test('close then immediately open (password then confirm) keeps the entry', () => {
+	h.onStackChange(1);
+	h.onStackChange(0);
+	h.onStackChange(1);
+	flush();
+	expect(calls).toEqual(['push']);
+	expect(h.onPop()).toBe('close-top');
+});
+
+test('two stacked: user Back closes the top only and the survivor re-pushes', () => {
+	h.onStackChange(1);
+	h.onStackChange(2);
+	expect(calls).toEqual(['push']);
+	expect(h.onPop()).toBe('close-top');
+	h.onStackChange(1);
+	expect(calls).toEqual(['push', 'push']);
+	expect(h.onPop()).toBe('close-top');
+	h.onStackChange(0);
+	flush();
+	expect(calls).toEqual(['push', 'push']);
+});
+
+test('a stack closed programmatically ends with exactly one back, whatever the close order', () => {
+	// The layer only sees the size, so top-first and bottom-first look the same.
+	h.onStackChange(1);
+	h.onStackChange(2);
+	h.onStackChange(1);
+	h.onStackChange(0);
+	flush();
+	expect(calls).toEqual(['push', 'back']);
+});
+
+test('user Back racing a scheduled back does not go back twice', () => {
+	h.onStackChange(1);
+	h.onStackChange(0); // back scheduled
+	expect(h.onPop()).toBe('close-top'); // user pressed Back first
+	flush();
+	expect(calls).toEqual(['push']);
+	expect(h.onPop()).toBe('ignore');
+});
+
+test('a pop with no layer is ignored', () => {
+	expect(h.onPop()).toBe('ignore');
+});
+
+test('reopening after a completed back pushes a fresh entry', () => {
+	h.onStackChange(1);
+	h.onStackChange(0);
+	flush();
+	expect(h.onPop()).toBe('ignore');
+	h.onStackChange(1);
+	expect(calls).toEqual(['push', 'back', 'push']);
+});
