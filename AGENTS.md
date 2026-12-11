@@ -1,0 +1,39 @@
+# GRS 지갑 — 에이전트 규칙
+
+그로스톨코인(GRS) 비수탁 웹 지갑. 서버 코드 없는 정적 SvelteKit SPA이고, 브라우저가 Electrum 서버에 WebSocket으로 직접 붙는다.
+
+## 문서 위치
+
+- 스펙: `docs/superpowers/specs/2026-12-11-grs-wallet-design.md`
+- 구현 계획: `docs/superpowers/plans/2026-12-11-grs-wallet-v1.md`
+
+## 규칙 (Global Constraints)
+
+- **공개 레포다.** 개인 정보(실명, 개인 메일, 보유량, 로컬 경로, 작성자 소유 주소·txid, 다른 비공개 프로젝트 이름)를 코드·문서·커밋·테스트 벡터에 넣지 않는다. 커밋 전 `git config user.email`이 `admin@gravex.app`인지 확인한다.
+- **런타임 의존성은 Tech Stack에 적힌 것뿐이다**: `@noble/curves` `@noble/hashes` `@scure/bip39` `@scure/bip32` `@scure/base` `hashes-grs` `qr`. 더 필요하면 멈추고 묻는다. UI 라이브러리·분석 도구·외부 폰트·외부 스크립트는 0개. 테스트 전용: `groestlcoinjs-lib` `bs58grscheck` `fake-indexeddb`.
+- 네트워크 상수: hrp `grs`, 코인 타입 `17`, P2PKH 버전 `36`, P2SH 버전 `5`.
+- 파생 경로: `m/84'/17'/0'`(p2wpkh) · `m/86'/17'/0'`(p2tr) · `m/49'/17'/0'`(p2sh-p2wpkh) · `m/44'/17'/0'`(p2pkh, 조회·지출 전용). gap limit `20`.
+- txid와 레거시·BIP143 서명 해시는 SHA256 **한 번**. base58 체크섬은 `groestl256(groestl512(payload))`의 앞 4바이트(`bs58grscheck`와 같다).
+- 금고: scrypt `N=131072, r=8, p=1`, salt 16바이트, AES-256-GCM, nonce 12바이트. 평문 니모닉·시드·개인키·비밀번호는 저장하지 않는다. 비밀번호 최소 10자.
+- 금액은 내부에서 항상 `bigint` 사토시(1 GRS = 100,000,000). `number`로 금액을 계산하지 않는다.
+- 화면의 모든 글은 `i18n.t()`를 거친다. 오류는 코드(`'send.insufficient'` 등)로 던지고 화면에서 번역한다. `alert()`·`confirm()` 금지.
+- 빌드는 재현 가능해야 한다: 빌드 결과에 시각·난수·절대 경로·환경 값이 들어가지 않는다(`vite.config.ts`의 `version.name`이 커밋 SHA인 이유). 배포는 태그된 커밋만 한다.
+- 테스트 기대값은 구현과 다른 출처에서 온다: 메인넷 실제 트랜잭션(`tests/fixtures/`) 또는 `groestlcoinjs-lib`·`bs58grscheck`.
+- 각 태스크의 끝: `npm run test && npm run check`가 통과해야 커밋한다.
+
+## 프로젝트 메모
+
+- SvelteKit 3: 설정은 `svelte.config.js`가 아니라 `vite.config.ts`의 `sveltekit({...})` 인자에 둔다. `tsconfig.json`은 `$app/tsconfig`를 확장한다.
+- 경로 별칭 `#lib/*`는 `package.json`의 `imports`(Node 서브패스 임포트)다. **확장자를 붙여 임포트한다**: `#lib/grs/foo.js`(`.ts` 소스도 `.js`로 쓴다), 룬 모듈은 `#lib/x.svelte.js`.
+- `svelte-kit sync`는 `npm install` 때 `prepare`로 돈다(`.svelte-kit/` 생성).
+- 테스트 기본 환경은 node. `.svelte.ts` 모듈의 `$state`도 vitest에서 동작한다(`src/lib/runes.smoke.test.ts`).
+
+## PR과 배포
+
+- **main에 직접 커밋하지 않는다.** 브랜치에서 작업해 PR로 올린다. 사소한 변경(오타·문구·주석·문서 몇 줄 같은 것)만 main에 바로 커밋해도 되고, 사소한지는 에이전트가 판단한다.
+- **일을 맡으면 머지와 배포까지가 기본이다.** 배포 전 검증 `npm run test && npm run check && npm run build`을 통과시킨 뒤 PR을 직접 머지하고 `npm run deploy`로 배포한다. 머지·배포 전에 사용자에게 묻지 않는다. 사용자가 "일단 물어봐라"처럼 멈추라고 했을 때만 묻는다.
+  - **왜:** 사용자는 일을 시키면 운영에 반영된 상태를 기대한다. 확인 질문은 매번 왕복을 하나 더할 뿐이다.
+- **운영 데이터를 지우는 작업**은 영향받는 데이터가 수백 MB 미만이면 먼저 백업하고 묻지 않고 진행한다. 그 이상이면 먼저 묻는다.
+- **GitHub Actions에 의존하지 않는다.** 배포는 로컬에서 `npm run deploy`로 한다. origin/main과 같은 커밋(태그된 커밋)만 올리고, 배포 뒤 헬스체크까지 확인한다.
+- **문서만 바꾼 변경도 끝까지 푸시한다.**
+- PR 본문과 커밋 본문은 영어, 커밋은 conventional 스타일로 쓴다.
