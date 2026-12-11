@@ -10,6 +10,9 @@ const BACKOFF_START_MS = 1_000;
 const BACKOFF_MAX_MS = 30_000;
 const HEADER_TIME_OFFSET = 68;
 const HEADER_LENGTH = 80;
+const STABLE_AFTER_MS = 30_000;
+const MAX_RELAY_FEE_SAT_VB = 1_000;
+const MAX_DETAIL_LENGTH = 200;
 
 interface Pending {
 	method: string;
@@ -40,6 +43,14 @@ function scriptHash(script: Uint8Array): string {
 	return toHex(sha256(script).reverse());
 }
 
+/** Server-supplied text is untrusted: keep only its message, without control characters, bounded. */
+function safeDetail(e: unknown): string {
+	const raw = isObj(e) ? e.message : e;
+	const text = typeof raw === 'string' ? raw : 'unknown error';
+	// eslint-disable-next-line no-control-regex
+	return text.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').slice(0, MAX_DETAIL_LENGTH);
+}
+
 const isObj = (v: unknown): v is Record<string, unknown> =>
 	typeof v === 'object' && v !== null && !Array.isArray(v);
 const isHeight = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
@@ -63,6 +74,7 @@ export function createElectrumBackend(
 	let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 	let attemptTimer: ReturnType<typeof setTimeout> | null = null;
 	let pingTimer: ReturnType<typeof setInterval> | null = null;
+	let stableTimer: ReturnType<typeof setTimeout> | null = null;
 	const pending = new Map<number, Pending>();
 	const waiters: { resolve: () => void; reject: (e: BackendError) => void }[] = [];
 	const blockCbs: ((h: number) => void)[] = [];
@@ -71,11 +83,23 @@ export function createElectrumBackend(
 	function setStatus(s: ConnectionStatus) {
 		if (s === status) return;
 		status = s;
-		for (const cb of statusCbs) cb(s);
+		for (const cb of [...statusCbs]) {
+			try {
+				cb(s);
+			} catch {
+				// a faulty listener must not tear down the connection
+			}
+		}
 	}
 
 	function emitBlock(height: number) {
-		for (const cb of blockCbs) cb(height);
+		for (const cb of [...blockCbs]) {
+			try {
+				cb(height);
+			} catch {
+				// a faulty listener must not tear down the connection
+			}
+		}
 	}
 
 	function failAll(err: () => BackendError) {
@@ -125,10 +149,11 @@ export function createElectrumBackend(
 			clearTimeout(p.timer);
 			pending.delete(msg.id);
 			if (msg.error !== undefined && msg.error !== null) {
-				const e = msg.error;
-				const text = isObj(e) && typeof e.message === 'string' ? e.message : String(e);
 				p.reject(
-					new BackendError(p.method === 'blockchain.transaction.broadcast' ? 'backend.rejected' : 'backend.badData', text)
+					new BackendError(
+						p.method === 'blockchain.transaction.broadcast' ? 'backend.rejected' : 'backend.badData',
+						safeDetail(msg.error)
+					)
 				);
 			} else {
 				p.resolve(msg.result);
@@ -149,10 +174,15 @@ export function createElectrumBackend(
 		if (attemptTimer) clearTimeout(attemptTimer);
 		attemptTimer = null;
 		ready = true;
-		backoff = BACKOFF_START_MS;
+		// Only a connection that stays up resets the backoff; a server that accepts and then
+		// kicks a throttled client must keep seeing growing delays.
+		stableTimer = setTimeout(() => {
+			stableTimer = null;
+			backoff = BACKOFF_START_MS;
+		}, STABLE_AFTER_MS);
 		setStatus('connected');
 		pingTimer = setInterval(() => {
-			request('server.ping', []).catch(() => s.close());
+			request('server.ping', []).catch(() => abandon(s));
 		}, PING_INTERVAL_MS);
 		for (const w of waiters.splice(0)) w.resolve();
 		emitBlock(head.height);
@@ -166,10 +196,23 @@ export function createElectrumBackend(
 		attemptTimer = null;
 		if (pingTimer) clearInterval(pingTimer);
 		pingTimer = null;
+		if (stableTimer) clearTimeout(stableTimer);
+		stableTimer = null;
 		failAll(() => new BackendError('backend.offline'));
 		setStatus('offline');
 		for (const w of waiters.splice(0)) w.reject(new BackendError('backend.offline'));
 		scheduleReconnect();
+	}
+
+	/** Drop a socket now, without waiting for a close event a half-open socket may never send. */
+	function abandon(s: WebSocket) {
+		handleClose(s);
+		s.onclose = null;
+		try {
+			s.close();
+		} catch {
+			// already gone
+		}
 	}
 
 	function scheduleReconnect() {
@@ -197,9 +240,9 @@ export function createElectrumBackend(
 		}
 		sock = s;
 		// A connection that has not finished the handshake in time is abandoned.
-		attemptTimer = setTimeout(() => s.close(), REQUEST_TIMEOUT_MS);
+		attemptTimer = setTimeout(() => abandon(s), REQUEST_TIMEOUT_MS);
 		s.onopen = () => {
-			handshake(s).catch(() => s.close());
+			handshake(s).catch(() => abandon(s));
 		};
 		s.onmessage = (e) => handleFrame(s, e.data);
 		s.onclose = () => handleClose(s);
@@ -230,11 +273,10 @@ export function createElectrumBackend(
 			reconnectTimer = null;
 			const s = sock;
 			if (s) {
-				handleClose(s);
-				s.onclose = null;
-				s.close();
+				abandon(s);
 			} else {
 				failAll(() => new BackendError('backend.offline'));
+				for (const w of waiters.splice(0)) w.reject(new BackendError('backend.offline'));
 				setStatus('offline');
 			}
 		},
@@ -247,7 +289,8 @@ export function createElectrumBackend(
 				if (
 					!isObj(r) ||
 					!isTxid(r.tx_hash) ||
-					!isHeight(r.tx_pos) ||
+					!Number.isSafeInteger(r.tx_pos) ||
+					(r.tx_pos as number) < 0 ||
 					!isHeight(r.height) ||
 					!Number.isSafeInteger(r.value) ||
 					(r.value as number) < 0
@@ -256,7 +299,7 @@ export function createElectrumBackend(
 				}
 				return {
 					txid: r.tx_hash.toLowerCase(),
-					vout: r.tx_pos,
+					vout: r.tx_pos as number,
 					value: BigInt(r.value as number),
 					height: r.height
 				};
@@ -277,7 +320,7 @@ export function createElectrumBackend(
 
 		async getBlockTime(height) {
 			const header = fromHex(await request('blockchain.block.header', [height]));
-			if (header.length < HEADER_LENGTH) throw bad('short header');
+			if (header.length !== HEADER_LENGTH) throw bad('header length');
 			return new DataView(header.buffer, header.byteOffset, header.length).getUint32(
 				HEADER_TIME_OFFSET,
 				true
@@ -285,16 +328,25 @@ export function createElectrumBackend(
 		},
 
 		async broadcast(raw) {
+			let local: string;
+			try {
+				local = txidOf(parseTx(raw));
+			} catch {
+				throw bad('unparsable transaction');
+			}
 			const id = await request('blockchain.transaction.broadcast', [toHex(raw)]);
-			if (!isTxid(id)) throw bad('broadcast result');
-			return id.toLowerCase();
+			if (!isTxid(id) || id.toLowerCase() !== local) throw bad('broadcast txid mismatch');
+			return local;
 		},
 
 		async relayFeeRate() {
 			const fee = await request('blockchain.relayfee', []);
 			if (typeof fee !== 'number' || !Number.isFinite(fee) || fee < 0) throw bad('relayfee');
 			// GRS/kB -> sat/kB (rounded to kill float noise) -> sat/vB, rounded up.
-			return Math.max(1, Math.ceil(Math.round(fee * 1e8) / 1000));
+			const rate = Math.max(1, Math.ceil(Math.round(fee * 1e8) / 1000));
+			// The result is a fee floor, so a hostile server must not be able to inflate it.
+			if (rate > MAX_RELAY_FEE_SAT_VB) throw bad('relayfee too high');
+			return rate;
 		},
 
 		onNewBlock(cb) {

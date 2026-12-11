@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sha256 } from '../grs/hash.js';
@@ -273,6 +274,222 @@ describe('requests', () => {
 	});
 });
 
+async function handshakeOn(s: FakeWebSocket, height = 1) {
+	s.open();
+	await flush();
+	s.reply('server.version', ['x', '1.4']);
+	await flush();
+	s.reply('blockchain.headers.subscribe', { height, hex: '00' });
+	await flush();
+}
+
+describe('hardening', () => {
+	it('computes the scripthash independently (reversed sha256 of the script)', async () => {
+		const { b, sock } = await connected();
+		const script = fromHex('76a914' + '11'.repeat(20) + '88ac');
+		const expected = Buffer.from(createHash('sha256').update(script).digest()).reverse().toString('hex');
+		const p = b.getHistory(script);
+		await flush();
+		expect(sock.last('blockchain.scripthash.get_history').params).toEqual([expected]);
+		sock.reply('blockchain.scripthash.get_history', []);
+		await p;
+		b.close();
+	});
+
+	it.each([[0.00001001, 2], [0.00999999, 1000], [0.01, 1000]])(
+		'relayFeeRate accepts %s GRS/kB up to 1000 sat/vB',
+		async (fee, expected) => {
+			const { b, sock } = await connected();
+			const p = b.relayFeeRate();
+			await flush();
+			sock.reply('blockchain.relayfee', fee);
+			expect(await p).toBe(expected);
+			b.close();
+		}
+	);
+
+	it.each([[0.0100001], [5], [-1], ['0.00001'], [null], [1e999]])(
+		'relayFeeRate rejects %s with backend.badData',
+		async (fee) => {
+			const { b, sock } = await connected();
+			const p = b.relayFeeRate();
+			const assertion = expect(p).rejects.toMatchObject({ code: 'backend.badData' });
+			await flush();
+			sock.push(`{"id":${sock.last('blockchain.relayfee').id},"result":${JSON.stringify(fee)}}`);
+			await assertion;
+			b.close();
+		}
+	);
+
+	it('backs off growingly when the server accepts and then kicks the client', async () => {
+		const { b, sock } = await connected();
+		await vi.advanceTimersByTimeAsync(5_000);
+		sock.drop();
+		for (const wait of [1, 2, 4, 8]) {
+			const n = FakeWebSocket.instances.length;
+			await vi.advanceTimersByTimeAsync(wait * 1000 - 1);
+			expect(FakeWebSocket.instances).toHaveLength(n);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(FakeWebSocket.instances).toHaveLength(n + 1);
+			await handshakeOn(ws());
+			await vi.advanceTimersByTimeAsync(5_000);
+			ws().drop();
+		}
+		b.close();
+	});
+
+	it('close() rejects connect() waiters while a reconnect is pending', async () => {
+		const b = createElectrumBackend('wss://example.invalid', FakeWebSocket as never);
+		const first = b.connect();
+		const firstAssertion = expect(first).rejects.toMatchObject({ code: 'backend.offline' });
+		ws().drop();
+		await firstAssertion;
+		const second = b.connect(); // joins the pending reconnect
+		const secondAssertion = expect(second).rejects.toMatchObject({ code: 'backend.offline' });
+		b.close();
+		await secondAssertion;
+	});
+
+	it('error detail is only the message, without control characters, capped at 200', async () => {
+		const { b, sock } = await connected();
+		const p = b.broadcast(fromHex(fx.raw));
+		const assertion = expect(p).rejects.toMatchObject({
+			code: 'backend.rejected',
+			detail: 'a b' + 'x'.repeat(197)
+		});
+		await flush();
+		sock.push({ id: sock.last('blockchain.transaction.broadcast').id, error: { code: 1, message: 'a\u0000b' + 'x'.repeat(500) } });
+		await assertion;
+		const p2 = b.relayFeeRate();
+		const a2 = expect(p2).rejects.toMatchObject({ code: 'backend.badData', detail: 'unknown error' });
+		await flush();
+		sock.push({ id: sock.last('blockchain.relayfee').id, error: { code: 1 } });
+		await a2;
+		b.close();
+	});
+
+	it('abandons a socket right away when the handshake stalls or a ping fails', async () => {
+		const b = createElectrumBackend('wss://example.invalid', FakeWebSocket as never);
+		const statuses: ConnectionStatus[] = [];
+		b.onStatus((s) => statuses.push(s));
+		const p = b.connect();
+		const assertion = expect(p).rejects.toMatchObject({ code: 'backend.offline' });
+		const stalled = ws();
+		stalled.close = () => {}; // half-open: never fires onclose
+		stalled.open();
+		await vi.advanceTimersByTimeAsync(15_000);
+		await assertion;
+		expect(statuses).toEqual(['connecting', 'offline']);
+		await vi.advanceTimersByTimeAsync(1_000);
+		const s2 = ws();
+		expect(s2).not.toBe(stalled);
+		await handshakeOn(s2);
+		s2.close = () => {};
+		await vi.advanceTimersByTimeAsync(60_000); // ping goes out, never answered
+		await vi.advanceTimersByTimeAsync(15_000);
+		expect(statuses.at(-1)).toBe('offline');
+		b.close();
+	});
+
+	it('a throwing listener does not tear down the connection', async () => {
+		const b = createElectrumBackend('wss://example.invalid', FakeWebSocket as never);
+		b.onStatus(() => {
+			throw new Error('boom');
+		});
+		b.onNewBlock(() => {
+			throw new Error('boom');
+		});
+		const p = b.connect();
+		await handshakeOn(ws(), 5);
+		await p;
+		const r = b.relayFeeRate();
+		await flush();
+		ws().reply('blockchain.relayfee', 0.00001);
+		expect(await r).toBe(1);
+		b.close();
+	});
+
+	it('rejects headers that are not exactly 80 bytes', async () => {
+		for (const len of [81, 79]) {
+			const { b, sock } = await connected();
+			const p = b.getBlockTime(1);
+			const assertion = expect(p).rejects.toMatchObject({ code: 'backend.badData' });
+			await flush();
+			sock.reply('blockchain.block.header', '00'.repeat(len));
+			await assertion;
+			b.close();
+		}
+	});
+
+	it('rejects a negative or fractional tx_pos', async () => {
+		for (const pos of [-1, 1.5]) {
+			const { b, sock } = await connected();
+			const p = b.listUnspent(Uint8Array.from([1]));
+			const assertion = expect(p).rejects.toMatchObject({ code: 'backend.badData' });
+			await flush();
+			sock.reply('blockchain.scripthash.listunspent', [
+				{ tx_hash: 'cc'.repeat(32), tx_pos: pos, height: 1, value: 1 }
+			]);
+			await assertion;
+			b.close();
+		}
+	});
+
+	it('broadcast rejects a server txid that differs from the local one', async () => {
+		const { b, sock } = await connected();
+		const p = b.broadcast(fromHex(fx.raw));
+		const assertion = expect(p).rejects.toMatchObject({ code: 'backend.badData' });
+		await flush();
+		sock.reply('blockchain.transaction.broadcast', other.txid);
+		await assertion;
+		b.close();
+	});
+
+	it('broadcast rejects unparsable bytes without contacting the server', async () => {
+		const { b, sock } = await connected();
+		await expect(b.broadcast(Uint8Array.from([1, 2, 3]))).rejects.toMatchObject({
+			code: 'backend.badData'
+		});
+		expect(sock.sent.some((r) => r.method === 'blockchain.transaction.broadcast')).toBe(false);
+		b.close();
+	});
+
+	it('ignores a reply that arrives after the request timed out', async () => {
+		const { b, sock } = await connected();
+		const p = b.relayFeeRate();
+		const assertion = expect(p).rejects.toMatchObject({ code: 'backend.timeout' });
+		await flush();
+		const id = sock.last('blockchain.relayfee').id;
+		await vi.advanceTimersByTimeAsync(15_000);
+		await assertion;
+		sock.push({ id, result: 0.00001 }); // late: must not throw or resolve anything
+		const p2 = b.relayFeeRate();
+		await flush();
+		sock.reply('blockchain.relayfee', 0.00002);
+		expect(await p2).toBe(2);
+		b.close();
+	});
+
+	it('ignores frames from a socket that has been replaced', async () => {
+		const { b, sock } = await connected();
+		const heights: number[] = [];
+		b.onNewBlock((h) => heights.push(h));
+		sock.drop();
+		await vi.advanceTimersByTimeAsync(1_000);
+		const fresh = ws();
+		await handshakeOn(fresh, 200);
+		expect(heights).toEqual([200]);
+		sock.push({ method: 'blockchain.headers.subscribe', params: [{ height: 999, hex: '00' }] });
+		const p = b.relayFeeRate();
+		await flush();
+		sock.push({ id: fresh.last('blockchain.relayfee').id, result: 0.0009 });
+		fresh.reply('blockchain.relayfee', 0.00001);
+		expect(await p).toBe(1);
+		expect(heights).toEqual([200]);
+		b.close();
+	});
+});
+
 describe('robustness', () => {
 	it('ignores non-JSON frames and stays alive', async () => {
 		const { b, sock } = await connected();
@@ -364,6 +581,7 @@ describe('robustness', () => {
 		await flush();
 		s.reply('blockchain.headers.subscribe', { height: 1, hex: '00' });
 		await flush();
+		await vi.advanceTimersByTimeAsync(30_000);
 		s.drop();
 		const n = FakeWebSocket.instances.length;
 		await vi.advanceTimersByTimeAsync(1_000);
