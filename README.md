@@ -12,7 +12,7 @@ npm run check      # type and Svelte checks
 npm run build      # static build into build/ (SPA fallback: 200.html)
 ```
 
-Requires Node 24 and npm.
+Requires the exact Node version in `.nvmrc` (currently 24.19.0, npm 11) so that builds are reproducible.
 
 ## Your keys never leave the browser
 
@@ -23,3 +23,25 @@ Because the wallet is non-custodial, nobody can recover your funds or reset your
 ## If the app is stuck on an old version
 
 The app installs a service worker so it opens offline. When a new version is ready, a banner offers a Reload button. If the app still shows an old version, or looks broken after an update, clear it in your browser: open the site settings for this address, clear the site data (storage and cache) and remove the service worker (in desktop browsers: developer tools, Application, Service Workers, Unregister), then reload. Your wallet is stored in the same site data, so make sure your recovery phrase is backed up before clearing it; clearing only the cache and the service worker keeps the wallet.
+
+## Verify what is deployed
+
+A web wallet downloads its code every time you use it, so you should be able to check that the code on the site is the code in this repository. The build is reproducible (no timestamps, random values or absolute paths; the version string is the commit SHA), and every deployment publishes `/release.json` (commit, tag, SHA-256 of every file), also attached to the matching GitHub Release.
+
+```sh
+nvm use
+npm ci
+npm run verify-deployment            # rebuilds the deployed commit and compares every file the site serves
+```
+
+Other ways, and the honest limits of all of them, are in [SECURITY.md](SECURITY.md): the single-file build (`grs-wallet-<tag>.html` with `SHA256SUMS` on each Release, which you open from disk so the server can no longer change it) and building it yourself. A check only proves what the server returned to that check, not what another visitor received. The settings screen shows the running commit with links to it. Vulnerabilities: admin@gravex.app.
+
+The single-file build routes by `#`, has no service worker and does not support payment links (`/pay`). Releases are made by `npm run deploy` from a pushed `v*` tag; `npm run make-release` writes `build/release.json`, `dist/grs-wallet-<tag>.html` and `dist/SHA256SUMS`.
+
+## 한국어 요약
+
+- 키는 브라우저 안에서만 만들고 쓰며, 서버는 코드를 내려줄 뿐이에요. 다만 웹 앱은 코드가 방문할 때마다 서버에서 오기 때문에 백도어가 없다고 증명할 수는 없어요. 확인한 사람이 그 순간 받은 파일만 보증돼요.
+- 빌드는 재현 가능해요(같은 커밋, 같은 Node 버전이면 바이트까지 같아요). 배포할 때마다 `/release.json`(커밋과 파일별 SHA-256)을 공개하고 GitHub Release에도 붙여요.
+- `npm run verify-deployment`는 배포된 커밋을 직접 빌드해서 사이트가 내려주는 모든 파일과 대조해요.
+- 서버를 믿고 싶지 않다면 Release의 단일 HTML 파일(`grs-wallet-<태그>.html`)과 `SHA256SUMS`를 받아 해시를 확인한 뒤 디스크에서 열어요. 직접 빌드해도 돼요. 단일 파일은 `file://`로 열기 때문에 브라우저에 따라 저장소 제약이 있고 결제 링크(`/pay`)는 지원하지 않아요. 자세한 한계는 [SECURITY.md](SECURITY.md)를 보세요.
+- 큰 금액은 하드웨어·오프라인 지갑에 두세요. 취약점 제보는 admin@gravex.app 로 보내 주세요.

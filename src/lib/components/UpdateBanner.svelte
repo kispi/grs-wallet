@@ -13,7 +13,7 @@
 		role="status"
 		class="flex items-center gap-3 border-b border-line bg-accent-soft px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 text-base font-medium"
 	>
-		<span class="min-w-0 flex-1">{i18n.t('pwa.updateReady')}</span>
+		<span class="min-w-0 flex-1">{pwaUpdate.commit ? i18n.t('pwa.updateReadyCommit', { commit: pwaUpdate.commit }) : i18n.t('pwa.updateReady')}</span>
 		<Button class="shrink-0" disabled={busy || pwaUpdate.state === 'reloading'} onclick={() => pwaUpdate.reload()}>
 			{i18n.t('pwa.reload')}
 		</Button>

@@ -1,0 +1,81 @@
+# Security
+
+## Reporting a vulnerability
+
+Email **admin@gravex.app**. Please do not open a public issue for a vulnerability that could put funds at risk, and give us a reasonable time to fix it before you publish. Include the version (settings screen, or `/release.json`) and steps to reproduce. There is no bug bounty.
+
+## What this wallet is, and what it cannot promise
+
+GRS Wallet is a non-custodial web wallet. Your recovery words are created and used in your browser; the vault stored on your device is encrypted with a key derived from your password (scrypt, AES-256-GCM). Nothing is sent to us: there is no server component, the browser talks to an Electrum server over WebSocket, and the app ships no analytics, no third-party scripts and no external fonts.
+
+**A web app cannot prove that it has no backdoor.** The code you run is downloaded from a server every time you open the site (or whenever the installed copy updates). A server that is compromised, or that is told to, can send different code to one visitor and the real code to everybody else. A hash comparison only vouches for the files that one check received at that moment; it says nothing about what a different visitor, or you a minute later, received. Everything below makes tampering easier to notice and gives you ways to not depend on the server, but none of it is a guarantee.
+
+### Threat model
+
+| Threat | Covered? |
+| --- | --- |
+| A bug in this code | Tests, a small dependency set, public source. Review is welcome. |
+| A compromised or malicious web host serving different code | Not prevented. Detectable only if someone checks the files they were served (see below). Use the single-file build to avoid depending on it. |
+| Browser extensions, malware or a keylogger on your device | Not covered. Anything that can read the page can read your recovery words and password. |
+| A malicious Electrum server | It can see your addresses and balance and can withhold or lie about history. It cannot spend your coins; transactions are signed locally. |
+| A stolen or lost device | The vault is encrypted, so a strong password matters. Your recovery words restore the wallet elsewhere. |
+| Phishing sites with a look-alike address | Check the address bar. A bookmark of the real site helps. |
+
+For large amounts use a hardware wallet or an offline wallet. Treat this wallet like cash in your pocket.
+
+## Ways to verify what you are running
+
+The settings screen shows the version and the commit the running build was made from, with links to that commit and release on GitHub.
+
+### 1. The verification script (checks what the site serves now)
+
+Every deployment publishes `/release.json` on the site and attaches the same file to the matching [GitHub Release](https://github.com/kispi/grs-wallet/releases). It names a commit and lists the SHA-256 of every file of the build.
+
+```sh
+git clone https://github.com/kispi/grs-wallet
+cd grs-wallet
+nvm use            # the exact Node version in .nvmrc
+npm run verify-deployment                 # checks https://grs.gravex.app
+npm run verify-deployment -- https://example.org   # or another deployment
+```
+
+The script trusts the site for exactly two things: the commit id and the list of files. It refuses a commit that is not in your clone (after a `git fetch`) and says plainly if the commit is not on `main` or not a tagged release (`--allow-unreleased` overrides). It then builds that commit in a temporary worktree with `npm ci && npm run build`, compares the build with the declaration, downloads every declared file from the site and compares each hash, and checks that `/` and `/200.html` are the same bytes. It exits with a non-zero status and lists the differing files if anything is off.
+
+Limits: it proves that, when you ran it, your connection was served the declared files and that they are what the public commit builds to. It does not prove what other visitors get. It is only as trustworthy as the code of the clone you run it from. A byte-exact rebuild needs the same Node version as `.nvmrc` (the script warns if it differs).
+
+### 2. The single-file build (does not depend on the server after download)
+
+Each Release has `grs-wallet-<tag>.html`, the whole app in one file with every script and style inline, and `SHA256SUMS`.
+
+```sh
+sha256sum -c SHA256SUMS      # macOS: shasum -a 256 -c SHA256SUMS
+```
+
+The hash in `SHA256SUMS` is only as good as the place you got it from, so also rebuild the file yourself (method 3, which ends with `npm run make-release`) and compare. Then open the file from disk. From then on the server cannot change the code you run. This is the strongest option short of building it yourself.
+
+Caveats, stated plainly:
+
+- It is opened from a `file://` address. Chromium-based browsers treat it as a secure context, so WebCrypto works, and IndexedDB and WebSocket worked in our test with Chrome. Other browsers may behave differently: Safari and Firefox may restrict storage or WebCrypto for `file://` pages (we did not test them), and a browser may keep wallet data per file path, so moving or renaming the file can look like a new, empty wallet. Back up your recovery words and test with a small amount first. If storage is blocked, the wallet cannot save itself on that browser.
+- It routes by `#`, has no service worker (no offline install, no update banner) and no manifest. Payment links (`/pay`) are not supported in this build.
+- Updating means downloading and checking the new file yourself.
+- Hosting it on a web server is possible but then you are back to trusting that server.
+
+### 3. Build it yourself
+
+```sh
+git clone https://github.com/kispi/grs-wallet
+cd grs-wallet
+git checkout v<version>
+nvm use
+npm ci
+npm run build      # static site in build/
+npm run make-release   # optional, needs the v* tag checked out: build/release.json and dist/ (single file + SHA256SUMS)
+```
+
+The build is reproducible: it contains no timestamps, random values or absolute paths, and its version string is the commit SHA. The same commit with the same Node version gives byte-identical files. Compare `build/` against `release.json` (`npm run verify-deployment` does this for you), or upload `build/` to a host you control. A build made from uncommitted changes carries a `-dirty` suffix and never matches a release.
+
+## Other measures
+
+- Runtime dependencies are few and pinned by the lockfile; there are no external scripts, fonts or analytics.
+- A Content-Security-Policy limits what the page can load and connect to.
+- Installed copies (service worker) run from the cached files and only switch to a new version after you press Reload in a banner that names the new commit. The service worker file itself is fetched by the browser from the server, so this reduces silent swaps but does not prevent them.

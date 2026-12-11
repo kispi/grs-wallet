@@ -98,3 +98,9 @@ export function nextUpdateState(state: UpdateState, event: UpdateEvent): UpdateS
 export function shouldReloadNow(state: UpdateState, event: UpdateEvent): boolean {
 	return state === 'reloading' && event === 'controllerchange';
 }
+
+/** First seven characters of a build version that is a commit SHA (`-dirty` kept); empty for anything else. */
+export function shortCommit(version: unknown): string {
+	const match = typeof version === 'string' ? /^([0-9a-f]{7})[0-9a-f]{33}(-dirty)?$/.exec(version) : null;
+	return match ? match[1] + (match[2] ?? '') : '';
+}

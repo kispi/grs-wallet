@@ -8,6 +8,7 @@ import {
 	nextUpdateState,
 	planRequest,
 	previousVersion,
+	shortCommit,
 	shouldReloadNow
 } from '#lib/pwa.js';
 
@@ -98,4 +99,12 @@ test('update flow: reload is explicit and a foreign controller change never relo
 	expect(shouldReloadNow('reloading', 'controllerchange')).toBe(true);
 	expect(shouldReloadNow('ready', 'controllerchange')).toBe(false);
 	expect(shouldReloadNow('idle', 'controllerchange')).toBe(false);
+});
+
+test('shortCommit shows seven characters of a commit version, keeping the dirty marker', () => {
+	const sha = '0123456789abcdef0123456789abcdef01234567';
+	expect(shortCommit(sha)).toBe('0123456');
+	expect(shortCommit(`${sha}-dirty`)).toBe('0123456-dirty');
+	expect(shortCommit('1700000000')).toBe('');
+	expect(shortCommit(null)).toBe('');
 });

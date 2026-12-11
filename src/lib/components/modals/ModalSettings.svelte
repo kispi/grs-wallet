@@ -16,6 +16,10 @@
 	let { close }: { close: (value?: unknown) => void } = $props();
 
 	const SOURCE_URL = 'https://github.com/kispi/grs-wallet';
+	const COMMIT_URL = `${SOURCE_URL}/commit/${__APP_COMMIT_FULL__}`;
+	const RELEASE_URL = `${SOURCE_URL}/releases/tag/v${__APP_VERSION__}`;
+	const VERIFY_URL = `${SOURCE_URL}#verify-what-is-deployed`;
+	let versionOpen = $state(false);
 	const LOCALES: { code: Locale; label: string }[] = [
 		{ code: 'ko', label: 'settings.languageKo' },
 		{ code: 'en', label: 'settings.languageEn' }
@@ -152,7 +156,14 @@
 	<Button variant="danger" onclick={deleteWallet}>{i18n.t('settings.deleteWallet')}</Button>
 
 	<div class="flex flex-col items-center gap-1 text-base text-muted">
-		<p>{i18n.t('settings.version')} {__APP_VERSION__} ({__APP_COMMIT__})</p>
+		<button type="button" class="underline" aria-expanded={versionOpen} onclick={() => (versionOpen = !versionOpen)}>
+			{i18n.t('settings.version')} v{__APP_VERSION__} · {__APP_COMMIT__}
+		</button>
+		{#if versionOpen}
+			<a class="underline" href={COMMIT_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.versionCommit')}</a>
+			<a class="underline" href={RELEASE_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.versionRelease')}</a>
+			<a class="underline" href={VERIFY_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.versionVerify')}</a>
+		{/if}
 		<a class="underline" href={SOURCE_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.source')}</a>
 	</div>
 </div>

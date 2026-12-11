@@ -64,6 +64,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('message', (event) => {
 	// Sent by the page only when the person presses Reload.
 	if (event.data?.type === 'SKIP_WAITING') void self.skipWaiting();
+	// The page asks which build a waiting worker carries, to name it in the update banner.
+	if (event.data?.type === 'GET_VERSION') event.ports[0]?.postMessage(version);
 });
 
 self.addEventListener('fetch', (event) => {
