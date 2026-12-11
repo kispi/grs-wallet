@@ -6,6 +6,7 @@ import { deriveOutput } from '../grs/keys.js';
 import { parseTx, txid } from '../grs/tx.js';
 import { storage } from '../storage.js';
 import { FakeChain, ownScript, TEST_MNEMONIC, TEST_XPUBS } from './fake-chain.test-util.js';
+import { snapshotFromJson } from './discover.js';
 import { createWallet } from './wallet.svelte.js';
 
 // The real scrypt takes about a second per call; wallet.secrets.test.ts covers it once.
@@ -327,6 +328,63 @@ describe('send', () => {
 		});
 	});
 
+	it('signs the draft as it was when send was called, even if the caller mutates it during the KDF', async () => {
+		const w = await readyWallet();
+		const draft = await w.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
+		const p = w.send(draft, PASSWORD);
+		draft.tx.outs[0].value += 1_000n;
+		draft.amount += 1_000n;
+		draft.inputs[0].value += 1n;
+		await p;
+		expect(parseTx(chain.broadcasts[0]).outs[0].value).toBe(40_000n);
+	});
+
+	describe('after a reload', () => {
+		const reload = async () => {
+			const w = newWallet();
+			await w.init();
+			return w;
+		};
+		const attempt = (w: Awaited<ReturnType<typeof reload>>) =>
+			w.prepareSend({ destination: dest, amount: 1_000n, feeRate: 1 });
+
+		it('refuses to prepare or send until a sync of this session has succeeded (first refresh failed)', async () => {
+			const a = await readyWallet();
+			const draft = await a.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
+			chain.online = false;
+			const b = await reload();
+			await b.refresh().catch(() => {});
+			expect(b.snapshot?.confirmed).toBe(100_000n); // shown for display
+			await expect(attempt(b)).rejects.toMatchObject({ code: 'backend.offline' });
+			await expect(b.send(draft, PASSWORD)).rejects.toMatchObject({ code: 'backend.offline' });
+			chain.online = true;
+			await b.refresh();
+			await expect(attempt(b)).resolves.toBeTruthy();
+			await expect(b.send(draft, PASSWORD)).resolves.toHaveLength(64);
+		});
+
+		it('refuses while the first refresh is still in flight', async () => {
+			await readyWallet();
+			chain.getHistory = () => new Promise(() => {});
+			const b = await reload();
+			await expect(attempt(b)).rejects.toMatchObject({ code: 'backend.offline' });
+		});
+
+		it('persists a snapshot without the coins just spent', async () => {
+			const w = await readyWallet();
+			const draft = await w.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
+			chain.broadcastImpl = async () => {
+				throw new BackendError('backend.offline');
+			};
+			chain.online = true;
+			await expect(w.send(draft, PASSWORD)).rejects.toMatchObject({ code: 'backend.offline' });
+			chain.online = false; // the refresh after the failed send cannot rewrite it
+			const stored = snapshotFromJson(await storage.get('snapshot'));
+			expect(stored?.utxos).toEqual([]);
+			expect(stored?.confirmed).toBe(0n);
+		});
+	});
+
 	describe('draft verification before signing', () => {
 		const tampered = async (edit: (d: Awaited<ReturnType<typeof prep>>) => void) => {
 			const w = await readyWallet();
@@ -345,11 +403,17 @@ describe('send', () => {
 		it('refuses a swapped destination script', () => tampered((d) => void (d.tx.outs[0].script = other)));
 		it('refuses a change output that is not our change address', () =>
 			tampered((d) => void (d.tx.outs[1].script = other)));
-		it('refuses a fee that implies more than 1000 sat/vB', () =>
-			tampered((d) => {
-				d.tx.outs[1].value -= 500_000n; // would be negative change; value check trips too
-				d.fee += 500_000n;
-			}));
+		it('refuses a self-consistent draft whose fee exceeds 1000 sat/vB', async () => {
+			chain.fund(ownScript('p2wpkh', 0, 1), 10_000_000n, 101);
+			const w = await readyWallet();
+			const d = await prep(w);
+			expect(d.inputs).toHaveLength(1);
+			d.fee = 5_000_000n;
+			d.total = d.amount + d.fee;
+			d.tx.outs[1].value = d.inputs[0].value - d.amount - d.fee; // inputs - outputs === fee holds
+			await expect(w.send(d, PASSWORD)).rejects.toMatchObject({ code: 'send.signFailed' });
+			expect(chain.broadcasts).toHaveLength(0);
+		});
 
 		it('refuses when the vault decrypts to a different wallet than the stored xpubs', async () => {
 			const w = await readyWallet();

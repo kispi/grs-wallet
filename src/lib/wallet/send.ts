@@ -111,3 +111,26 @@ export function signDraft(draft: Draft, seed: Uint8Array, prevTxs: Map<string, T
 		for (const k of keys) k.fill(0);
 	}
 }
+
+/** Deep copy by hand (structuredClone throws on UI state proxies), so what is checked is what is signed. */
+export function cloneDraft(d: Draft): Draft {
+	return {
+		destination: d.destination,
+		amount: d.amount,
+		fee: d.fee,
+		total: d.total,
+		inputs: d.inputs.map((u) => ({ ...u, script: Uint8Array.from(u.script) })),
+		tx: {
+			version: d.tx.version,
+			locktime: d.tx.locktime,
+			ins: d.tx.ins.map((i) => ({
+				txid: i.txid,
+				vout: i.vout,
+				sequence: i.sequence,
+				scriptSig: Uint8Array.from(i.scriptSig),
+				witness: i.witness.map((w) => Uint8Array.from(w))
+			})),
+			outs: d.tx.outs.map((o) => ({ value: o.value, script: Uint8Array.from(o.script) }))
+		}
+	};
+}

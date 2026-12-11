@@ -20,7 +20,7 @@ import {
 	type DiscoverCache,
 	type Snapshot
 } from './discover.js';
-import { buildDraft, checkDraft, MAX_FEE_RATE, signDraft, type Draft } from './send.js';
+import { buildDraft, checkDraft, cloneDraft, MAX_FEE_RATE, signDraft, type Draft } from './send.js';
 
 const SEND_LOCK = 'grs-wallet-send';
 
@@ -59,6 +59,8 @@ class Wallet {
 	#refreshing: Promise<void> | null = null;
 	#refreshAgain = false;
 	#localLock = false;
+	/** True once a discover has completed in this session; a snapshot loaded from storage is display-only. */
+	#synced = false;
 	/** Outpoints this session has spent (or may have): hidden from the snapshot until a refresh shows the spend. */
 	#spent = new Set<string>();
 
@@ -112,6 +114,7 @@ class Wallet {
 			seed.fill(0);
 		}
 		this.#generation++;
+		this.#synced = false;
 		this.#backend?.close();
 		this.#backend = null;
 		// Replace in an order where a crash can never leave new xpubs beside an old vault (or the reverse): the old
@@ -142,7 +145,7 @@ class Wallet {
 		if (this.#sending || (await storage.get('pendingBroadcast'))) throw new SendError('send.inProgress');
 		const backend = this.#backend;
 		// Not loaded or not yet synced is not "no money": report it as unreachable so the person just waits.
-		if (!backend || !this.#xpubs || !this.#snapshot) throw new BackendError('backend.offline');
+		if (!backend || !this.#xpubs || !this.#snapshot || !this.#synced) throw new BackendError('backend.offline');
 		let feeRate = input.feeRate;
 		if (feeRate === undefined) {
 			feeRate = await backend.relayFeeRate();
@@ -164,7 +167,9 @@ class Wallet {
 		if (this.#sending) throw new SendError('send.inProgress');
 		this.#sending = true;
 		try {
-			const id = await this.#withSendLock(() => this.#signAndBroadcast(draft, password));
+			// Copied now: the caller's (possibly reactive) draft may change while the lock and the KDF are awaited.
+			const copy = cloneDraft(draft);
+			const id = await this.#withSendLock(() => this.#signAndBroadcast(copy, password));
 			await this.refresh().catch(() => {});
 			return id;
 		} finally {
@@ -181,6 +186,7 @@ class Wallet {
 		if (!this.#vault) throw new Error('wallet.empty');
 		await decryptMnemonic(this.#vault, password); // proves the caller knows it
 		this.#generation++;
+		this.#synced = false;
 		this.#backend?.close();
 		this.#backend = null;
 		await storage.clear();
@@ -232,7 +238,8 @@ class Wallet {
 		if (generation !== this.#generation) return;
 		this.#releaseSpent(snap);
 		this.#snapshot = this.#withoutSpent(snap);
-		await storage.set('snapshot', snapshotToJson(snap));
+		this.#synced = true;
+		await this.#persistSnapshot();
 	}
 
 	/** An earlier send may have died between signing and the server's answer: confirm it landed, or push it again. */
@@ -266,7 +273,7 @@ class Wallet {
 
 	async #signAndBroadcast(draft: Draft, password: string): Promise<string> {
 		const backend = this.#backend;
-		if (!backend || !this.#vault) throw new BackendError('backend.offline');
+		if (!backend || !this.#vault || !this.#synced) throw new BackendError('backend.offline');
 		if (await storage.get('pendingBroadcast')) throw new SendError('send.inProgress');
 
 		// Every coin must still be spendable as far as this wallet knows: a draft built before an earlier payment,
@@ -304,18 +311,24 @@ class Wallet {
 			// Rejected: the network refused it, nothing is in flight. Anything else: outcome unknown, keep the
 			// record and treat the coins as spent until a refresh shows otherwise.
 			if (e instanceof BackendError && e.code === 'backend.rejected') await storage.delete('pendingBroadcast');
-			else this.#markSpent(record.outpoints);
+			else await this.#markSpent(record.outpoints);
 			throw e;
 		}
-		this.#markSpent(record.outpoints);
+		await this.#markSpent(record.outpoints);
 		if (answered.toLowerCase() !== id) throw new BackendError('backend.badData', 'broadcast txid'); // record kept
 		await storage.delete('pendingBroadcast');
 		return id;
 	}
 
-	#markSpent(outpoints: string[]): void {
+	async #markSpent(outpoints: string[]): Promise<void> {
 		for (const o of outpoints) this.#spent.add(o);
 		if (this.#snapshot) this.#snapshot = this.#withoutSpent(this.#snapshot);
+		await this.#persistSnapshot().catch(() => {}); // the broadcast result matters more than this write
+	}
+
+	/** Stores the filtered snapshot, so a reload never shows coins this wallet already spent. */
+	async #persistSnapshot(): Promise<void> {
+		if (this.#snapshot) await storage.set('snapshot', snapshotToJson(this.#snapshot));
 	}
 
 	/** Drops every outpoint a transaction in the snapshot's history now spends: the server has caught up. */
