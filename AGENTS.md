@@ -18,7 +18,7 @@
 - 금액은 내부에서 항상 `bigint` 사토시(1 GRS = 100,000,000). `number`로 금액을 계산하지 않는다.
 - 화면의 모든 글은 `i18n.t()`를 거친다. 오류는 코드(`'send.insufficient'` 등)로 던지고 화면에서 번역한다. `alert()`·`confirm()` 금지.
 - 빌드는 재현 가능해야 한다: 빌드 결과에 시각·난수·절대 경로·환경 값이 들어가지 않는다(`vite.config.ts`의 `version.name`이 커밋 SHA인 이유). 배포는 태그된 커밋만 한다.
-- **검증 가능한 빌드**: Node는 `.nvmrc`·`engines.node`의 정확한 버전(24.19.0)으로 고정이다. 빌드에 들어가는 입력은 커밋뿐이다(`vite.config.ts`: `git rev-parse HEAD`, 작업 트리가 더러우면 `-dirty`, git이 없으면 `GRS_BUILD_COMMIT`). 새 빌드 입력(시각·난수·경로·환경 값)을 넣었다면 깨끗한 클론 두 개(다른 경로)에서 `npm ci && npm run build` 해서 `build/`가 `diff -r`로 같은지 확인한다. `npm run make-release`(태그된 커밋, 깨끗한 트리)는 `build/release.json`과 `dist/`(단일 파일 HTML + `SHA256SUMS`)를 만들고, 단일 파일 빌드는 `BUNDLE=inline`(해시 라우터, 서비스 워커·매니페스트 없음, `/pay` 미지원, `+layout.ts`의 페이지 옵션은 `.svelte-kit/inline-routes` 미러에서 뺀다)이다. `npm run verify-deployment [origin]`는 원격의 커밋 ID·파일 목록만 믿고 그 커밋을 임시 worktree에서 빌드해 대조한다. 한계는 `SECURITY.md`에 정직하게 적혀 있으니 "증명"이라고 쓰지 않는다. 릴리스 버전은 `package.json`의 `version`이고 `v<version>` 태그와 맞춘다.
+- **검증 가능한 빌드**: Node는 `.nvmrc`·`engines.node`의 정확한 버전(24.19.0)으로 고정이다. 빌드에 들어가는 입력은 커밋뿐이다(`vite.config.ts`: `git rev-parse HEAD`, 작업 트리가 더러우면 `-dirty`, git이 없으면 `GRS_BUILD_COMMIT`). 새 빌드 입력(시각·난수·경로·환경 값)을 넣었다면 깨끗한 클론 두 개(다른 경로)에서 `npm ci && npm run build` 해서 `build/`가 `diff -r`로 같은지 확인한다. `npm run make-release`(태그된 커밋, 깨끗한 트리)는 `build/release.json`과 `dist/`(단일 파일 HTML + `SHA256SUMS`)를 만들고, 단일 파일 빌드는 `BUNDLE=inline`(해시 라우터, 서비스 워커·매니페스트 없음, 웹 `/pay` 링크는 해당 없음(`#/pay#groestlcoin:…`는 됨), `+layout.ts`의 페이지 옵션은 `.svelte-kit/inline-routes` 미러에서 뺀다)이다. `npm run verify-deployment [origin]`는 원격의 커밋 ID·파일 목록만 믿고 그 커밋을 임시 worktree에서 빌드해 대조한다. 한계는 `SECURITY.md`에 정직하게 적혀 있으니 "증명"이라고 쓰지 않는다. 릴리스 버전은 `package.json`의 `version`이고 `v<version>` 태그와 맞춘다.
 - 테스트 기대값은 구현과 다른 출처에서 온다: 메인넷 실제 트랜잭션(`tests/fixtures/`) 또는 `groestlcoinjs-lib`·`bs58grscheck`.
 - 각 태스크의 끝: `npm run test && npm run check`가 통과해야 커밋한다.
 
@@ -36,6 +36,7 @@
   - **왜:** 사용자는 일을 시키면 운영에 반영된 상태를 기대한다. 확인 질문은 매번 왕복을 하나 더할 뿐이다.
 - **운영 데이터를 지우는 작업**은 영향받는 데이터가 수백 MB 미만이면 먼저 백업하고 묻지 않고 진행한다. 그 이상이면 먼저 묻는다.
 - **배포 절차:** 브랜치에서 작업 → PR → 검증(`npm run test && npm run check && npm run build`) → main 머지 → main 체크아웃에서 `npm run deploy`. `deploy/deploy.sh`는 작업 트리가 깨끗하고 `HEAD`가 `origin/main`이며 푸시된 `v*` 태그가 정확히 붙어 있을 때만 돌고, 검증·빌드·`make-release`·업로드(`release.json`은 `no-cache`, 서비스 워커 직전)·무효화·헬스체크·GitHub Release 업로드·`verify-deployment`까지 한다. 배포 전에 `git tag v<version> && git push origin v<version>`. 설정(`SITE_BUCKET` 필수, `SITE_DISTRIBUTION_ID` 선택)은 환경 변수나 커밋하지 않는 `.env.deploy`에 둔다(`deploy/deploy.env.example` 참고). 버킷 이름·배포 ID 같은 인프라 식별자는 레포에 넣지 않는다.
+- **CloudFront 설정 요건:** 배포 배포판(distribution)은 오류 응답 **403과 404 둘 다**를 `/200.html`로, 응답 코드 200으로 매핑해야 한다(비공개 S3 버킷은 없는 키에 403을 준다). `verify-deployment`는 존재하지 않는 경로가 셸(`200.html`과 같은 바이트)로 답하는지 엄격하게 확인하고, 아니면 받은 상태 코드와 함께 이 요건을 알려 주며 실패한다. 릴리스 태그는 `v<package.json version>`이어야 하고, 검증기는 원격 `release.json`의 `tag`를 믿지 않고 로컬 클론이 그 커밋에 붙인 태그로 판단한다(롤백·위조 태그 차단).
 - **GitHub Actions에 의존하지 않는다.** 배포는 로컬에서 `npm run deploy`로 한다. origin/main과 같은 커밋(태그된 커밋)만 올리고, 배포 뒤 헬스체크까지 확인한다.
 - **문서만 바꾼 변경도 끝까지 푸시한다.**
 - PR 본문과 커밋 본문은 영어, 커밋은 conventional 스타일로 쓴다.

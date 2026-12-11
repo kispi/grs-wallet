@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import {
 	assertTagMatchesVersion,
 	createDownloader,
+	judgeRelease,
 	newestTag,
 	parseDeclaration,
 	TotalCapError,
@@ -118,4 +119,56 @@ test('HTTP error statuses are returned for the caller to judge', async () => {
 	const { fn } = fakeFetch({});
 	const d = createDownloader({ origin: ORIGIN, fetchFn: fn, limits });
 	expect((await d.download(`${ORIGIN}/nope`)).status).toBe(404);
+});
+
+const judge = (over) => judgeRelease({ declaredTag: 'v1.2.0', tagsAtCommit: ['v1.2.0'], allTags: ['v1.0.0', 'v1.1.0', 'v1.2.0'], onMain: true, ...over });
+
+test('judgeRelease: the declared tag is the newest tag of the commit: ok', () => {
+	expect(judge({})).toEqual({ errors: [], warnings: [] });
+});
+
+test('judgeRelease: a forged higher tag on an old commit fails', () => {
+	const r = judge({ declaredTag: 'v9.9.9', tagsAtCommit: ['v1.0.0'] });
+	expect(r.errors).toHaveLength(1);
+	expect(r.errors[0].message).toMatch(/does not match the commit.*v1\.0\.0/);
+	expect(r.errors[0].override).toBeUndefined();
+});
+
+test('judgeRelease: an older genuine release is a rollback unless allowed', () => {
+	const r = judge({ declaredTag: 'v1.0.0', tagsAtCommit: ['v1.0.0'] });
+	expect(r.errors).toHaveLength(1);
+	expect(r.errors[0].message).toMatch(/rollback/);
+	expect(r.errors[0].override).toBe('--allow-older');
+});
+
+test('judgeRelease: a forged tag naming the newest release on an old commit still fails', () => {
+	const r = judge({ declaredTag: 'v1.2.0', tagsAtCommit: ['v1.0.0'] });
+	expect(r.errors[0].message).toMatch(/does not match the commit/);
+});
+
+test('judgeRelease: an untagged commit on main fails when the clone has tags', () => {
+	const r = judge({ tagsAtCommit: [] });
+	expect(r.errors).toHaveLength(1);
+	expect(r.errors[0].override).toBe('--allow-unreleased');
+	expect(r.errors[0].message).toMatch(/on origin\/main but has no release tag/);
+});
+
+test('judgeRelease: a commit off main with no tag fails', () => {
+	const r = judge({ tagsAtCommit: [], onMain: false, allTags: [] });
+	expect(r.errors[0].override).toBe('--allow-unreleased');
+});
+
+test('judgeRelease: a clone with no tags only warns for a commit on main', () => {
+	const r = judge({ tagsAtCommit: [], allTags: [] });
+	expect(r.errors).toEqual([]);
+	expect(r.warnings[0]).toMatch(/no v\* release tags/);
+});
+
+test('judgeRelease: tagged but not on main warns', () => {
+	expect(judge({ onMain: false })).toEqual({ errors: [], warnings: ['the commit is not on origin/main.'] });
+});
+
+test('judgeRelease: with several tags on the commit the highest must be the newest', () => {
+	const ok = judge({ declaredTag: 'v1.1.0', tagsAtCommit: ['v1.1.0', 'v1.2.0'] });
+	expect(ok.errors).toEqual([]);
 });

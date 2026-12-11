@@ -34,9 +34,9 @@ npm ci
 npm run verify-deployment            # rebuilds the deployed commit and compares it with what the site serves
 ```
 
-Other ways, and the honest limits of all of them, are in [SECURITY.md](SECURITY.md): the single-file build (`grs-wallet-<tag>.html` with `SHA256SUMS` on each Release, which you open from disk so the server can no longer change it) and building it yourself. The check fetches, from the site, every file the build produces and compares the bytes; it cannot list files the site serves that the build does not contain, so those are not checked. It fails if the site serves a release older than the newest `v*` tag in your clone (rollback). A check only proves what the server returned to that check, not what another visitor received. The settings screen shows the running commit with links to it. Vulnerabilities: admin@gravex.app.
+Other ways, and the honest limits of all of them, are in [SECURITY.md](SECURITY.md): the single-file build (`grs-wallet-<tag>.html` with `SHA256SUMS` on each Release, which you open from disk so the server can no longer change it) and building it yourself. The check fetches, from the site, every file the build produces and compares the bytes; it cannot list files the site serves that the build does not contain, so those are not checked. It never trusts the tag in `release.json`: the tags your clone puts on the declared commit decide, and it fails if the site serves a release older than the newest `v*` tag in your clone (rollback). A check only proves what the server returned to that check, not what another visitor received. The settings screen shows the running commit with links to it. Vulnerabilities: admin@gravex.app.
 
-The single-file build routes by `#`, has no service worker and does not support payment links (`/pay`). Releases are made by `npm run deploy` from a pushed `v*` tag; `npm run make-release` writes `build/release.json`, `dist/grs-wallet-<tag>.html` and `dist/SHA256SUMS`.
+The single-file build routes by `#`, has no service worker, and web payment links (`/pay`) do not apply to it (`index.html#/pay#groestlcoin:…` works). Releases are made by `npm run deploy` from a pushed `v*` tag; `npm run make-release` writes `build/release.json`, `dist/grs-wallet-<tag>.html` and `dist/SHA256SUMS`.
 
 ## 한국어 요약
 

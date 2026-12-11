@@ -15,14 +15,12 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createDownloader, LIMITS, newestTag, parseDeclaration, TotalCapError, VerifyError } from './release-checks.mjs';
+import { createDownloader, judgeRelease, LIMITS, parseDeclaration, TotalCapError, VerifyError } from './release-checks.mjs';
 import { buildManifest, diffManifests, sha256Hex } from './release-manifest.mjs';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const args = process.argv.slice(2);
-const allowUnreleased = args.includes('--allow-unreleased');
-const allowOlder = args.includes('--allow-older');
 const origin = new URL(args.find((a) => !a.startsWith('--')) ?? 'https://grs.gravex.app').origin;
 
 const git = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -45,32 +43,18 @@ function checkCommit({ commit, tag }) {
 		throw new VerifyError(`commit ${commit} is not in this repository (even after fetching). The site declares a build that is not in the public history; refusing to build it.`);
 	}
 	const onMain = gitOk('merge-base', '--is-ancestor', commit, 'origin/main');
-	let tagged = false;
-	try {
-		tagged = git('rev-parse', `refs/tags/${tag}^{commit}`) === commit;
-	} catch {
-		/* tag unknown locally */
-	}
-	console.log(`commit ${commit} (declared tag ${tag})`);
+	const lines = (text) => text.split('\n').filter(Boolean);
+	// The declared tag is only a claim; what counts is which tags this clone puts on the commit.
+	const tagsAtCommit = lines(git('tag', '--points-at', commit, '--list', 'v*'));
+	const allTags = lines(git('tag', '--list', 'v*'));
+	console.log(`commit ${commit} (site declares ${tag})`);
 	console.log(`  on origin/main: ${onMain ? 'yes' : 'NO'}`);
-	console.log(`  ${tag} tag points at it: ${tagged ? 'yes' : 'NO'}`);
-	if (!onMain && !tagged) {
-		const message = 'the commit is neither on origin/main nor a tagged release of this repository';
-		if (!allowUnreleased) throw new VerifyError(`${message}; refusing (use --allow-unreleased to build it anyway).`);
-		console.warn(`warning: ${message}.`);
-	} else if (!tagged) {
-		console.warn(`warning: ${tag} is not a tag of this repository that points at the commit.`);
-	} else if (!onMain) {
-		console.warn('warning: the commit is not on origin/main.');
-	}
-
-	// Rollback: a host can serve an old release together with that release's genuine release.json.
-	const newest = newestTag(git('tag', '--list', 'v*').split('\n'));
-	if (newest === null) {
-		console.warn('warning: this clone has no v* release tags, so a rollback to an older release cannot be detected.');
-	} else if (newest !== tag && newestTag([newest, tag]) === newest) {
-		const message = `the site serves ${tag}, but the newest release tag in this clone is ${newest}. This may be a rollback to an older (possibly vulnerable) build`;
-		if (!allowOlder) throw new VerifyError(`${message}; refusing (use --allow-older if you meant to check an old release).`);
+	console.log(`  release tags of this clone on it: ${tagsAtCommit.length ? tagsAtCommit.join(', ') : 'none'}`);
+	const { errors, warnings } = judgeRelease({ declaredTag: tag, tagsAtCommit, allTags, onMain });
+	for (const w of warnings) console.warn(`warning: ${w}`);
+	for (const { message, override } of errors) {
+		const overridden = override && args.includes(override);
+		if (!overridden) throw new VerifyError(`${message}${override ? `; refusing (use ${override} to continue anyway)` : '; refusing'}.`);
 		console.warn(`WARNING: ${message}.`);
 	}
 }
@@ -175,7 +159,8 @@ async function main() {
 				if (verdict) console.log(`ok: ${label}`);
 				else {
 					problems++;
-					console.error(`\nFAIL: ${label} (HTTP ${res.status}, ${res.body.length} bytes, not what the build serves there).`);
+					console.error(`\nFAIL: ${label}: received HTTP ${res.status} with ${res.body.length} bytes${res.status === 200 ? ' that are not the shell' : ''}.`);
+					if (res.status !== 200) console.error('  The distribution must map both 403 and 404 to /200.html with response code 200 (single-page-app fallback).');
 				}
 			} catch (error) {
 				if (error instanceof TotalCapError) throw error;
@@ -187,7 +172,9 @@ async function main() {
 		await probe('"/" is the shell (same bytes as 200.html)', '', shell);
 		await probe('a random nonexistent path answers with the shell', `grs-probe-${randomBytes(8).toString('hex')}`, shell);
 		// If the build has no /index.html, the site must not serve something else there.
-		if (!Object.hasOwn(manifest.files, 'index.html')) await probe('"/index.html" is absent or the shell', 'index.html', (res, same) => res.status === 404 || (res.status === 200 && same));
+		if (!Object.hasOwn(manifest.files, 'index.html')) {
+			await probe('"/index.html" is absent (403/404) or the shell', 'index.html', (res, same) => res.status === 404 || res.status === 403 || (res.status === 200 && same));
+		}
 	} finally {
 		cleanup(); // on every path: success, failure, exception
 	}

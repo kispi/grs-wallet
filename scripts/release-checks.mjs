@@ -111,3 +111,45 @@ export function createDownloader({ origin, fetchFn = fetch, limits = LIMITS }) {
 		}
 	};
 }
+
+/**
+ * Decides whether the release a site declares is acceptable, from facts about the LOCAL clone only.
+ * The declared tag is never trusted: it must be one of the tags the clone has on the commit, and the
+ * newest of those must be the newest release tag the clone knows, or the site serves an older build.
+ *
+ * @param {object} f
+ * @param {string} f.declaredTag      the `tag` field of the remote release.json (unverified)
+ * @param {string[]} f.tagsAtCommit   v* tags in the clone that point at the declared commit
+ * @param {string[]} f.allTags        every v* tag in the clone
+ * @param {boolean} f.onMain          the commit is an ancestor of origin/main
+ * @returns {{ errors: {message: string, override?: string}[], warnings: string[] }}
+ */
+export function judgeRelease({ declaredTag, tagsAtCommit, allTags, onMain }) {
+	const errors = [];
+	const warnings = [];
+	const own = tagsAtCommit.filter((t) => /^v\d+\.\d+\.\d+$/.test(t));
+	const known = allTags.filter((t) => /^v\d+\.\d+\.\d+$/.test(t));
+	const newest = newestTag(known);
+
+	if (own.length === 0) {
+		const where = onMain ? 'on origin/main but has no release tag' : 'neither on origin/main nor tagged';
+		const text = `the commit is ${where} (the declared tag ${declaredTag} is not a tag of it in this clone)`;
+		if (!onMain || known.length > 0) errors.push({ message: text, override: '--allow-unreleased' });
+		else warnings.push(`${text}; this clone has no v* release tags, so rollbacks cannot be detected.`);
+		return { errors, warnings };
+	}
+
+	if (!own.includes(declaredTag)) {
+		errors.push({ message: `the declared tag ${declaredTag} does not match the commit: this clone tags it ${own.join(', ')}` });
+		return { errors, warnings };
+	}
+	const highest = newestTag(own);
+	if (newest !== highest) {
+		errors.push({
+			message: `the site serves ${highest}, but the newest release tag in this clone is ${newest}. This may be a rollback to an older (possibly vulnerable) build`,
+			override: '--allow-older'
+		});
+	}
+	if (!onMain) warnings.push('the commit is not on origin/main.');
+	return { errors, warnings };
+}

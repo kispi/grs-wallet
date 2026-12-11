@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 SITE_URL="${SITE_URL:-https://grs.gravex.app/}"
 
 # Plain `source` (no `set -a`): the values stay shell variables and are not handed to npm, tests or the
-# build. Only the AWS_* credentials settings are passed on, and only to aws (see the wrapper below).
+# build. Only variables named AWS_* are passed on, and only to aws (see the wrapper below).
 if [ -f .env.deploy ]; then
 	# shellcheck disable=SC1091
 	. ./.env.deploy
@@ -16,7 +16,7 @@ fi
 
 aws() {
 	local pass=() v
-	for v in AWS_PROFILE AWS_REGION AWS_DEFAULT_REGION AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_CA_BUNDLE; do
+	for v in $(compgen -v AWS_); do
 		if [ -n "${!v:-}" ]; then pass+=("$v=${!v}"); fi
 	done
 	env ${pass[@]+"${pass[@]}"} aws "$@"
