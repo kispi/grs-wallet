@@ -20,7 +20,7 @@ import {
 	type DiscoverCache,
 	type Snapshot
 } from './discover.js';
-import { buildDraft, MAX_FEE_RATE, signDraft, type Draft } from './send.js';
+import { buildDraft, checkDraft, MAX_FEE_RATE, signDraft, type Draft } from './send.js';
 
 const SEND_LOCK = 'grs-wallet-send';
 
@@ -59,6 +59,8 @@ class Wallet {
 	#refreshing: Promise<void> | null = null;
 	#refreshAgain = false;
 	#localLock = false;
+	/** Outpoints this session has spent (or may have): hidden from the snapshot until a refresh shows the spend. */
+	#spent = new Set<string>();
 
 	constructor(deps: WalletDeps) {
 		this.#deps = deps;
@@ -112,14 +114,18 @@ class Wallet {
 		this.#generation++;
 		this.#backend?.close();
 		this.#backend = null;
-		// The vault goes last: its presence is what makes the other keys count as a wallet.
+		// Replace in an order where a crash can never leave new xpubs beside an old vault (or the reverse): the old
+		// xpubs go first, so a half-finished replace reads as "xpubs missing" (init reports corruption) and never
+		// as a wallet whose displayed addresses belong to a different seed.
 		await storage.delete('snapshot');
 		await storage.delete('pendingBroadcast');
-		await storage.set('xpubs', xpubs);
+		await storage.delete('xpubs');
 		await storage.set('vault', vault);
+		await storage.set('xpubs', xpubs);
 		this.#vault = vault;
 		this.#xpubs = xpubs;
 		this.#snapshot = null;
+		this.#spent.clear();
 		this.#cache = newDiscoverCache();
 		this.#phase = 'ready';
 		this.#startBackend();
@@ -180,6 +186,7 @@ class Wallet {
 		this.#vault = null;
 		this.#xpubs = null;
 		this.#snapshot = null;
+		this.#spent.clear();
 		this.#cache = newDiscoverCache();
 		this.#phase = 'empty';
 	}
@@ -222,7 +229,8 @@ class Wallet {
 		await this.#resolvePending(backend);
 		const snap = await discover(backend, xpubs, this.#cache);
 		if (generation !== this.#generation) return;
-		this.#snapshot = snap;
+		this.#releaseSpent(snap);
+		this.#snapshot = this.#withoutSpent(snap);
 		await storage.set('snapshot', snapshotToJson(snap));
 	}
 
@@ -244,6 +252,7 @@ class Wallet {
 					} catch (b) {
 						// A rejection means the network will never take it (or already has it): either way the record is done.
 						if (!(b instanceof BackendError) || b.code !== 'backend.rejected') throw b;
+						for (const o of rec.outpoints) this.#spent.delete(o); // dead: its coins are spendable again
 					}
 				}
 				await storage.delete('pendingBroadcast');
@@ -259,11 +268,24 @@ class Wallet {
 		if (!backend || !this.#vault) throw new SendError('send.insufficient');
 		if (await storage.get('pendingBroadcast')) throw new SendError('send.inProgress');
 
+		// Every coin must still be spendable as far as this wallet knows: a draft built before an earlier payment,
+		// or sent twice, would otherwise re-sign spent coins (and, being replaceable, could displace that payment).
+		const live = new Set((this.#snapshot?.utxos ?? []).map((u) => `${u.txid}:${u.vout}`));
+		for (const u of draft.inputs) {
+			const o = `${u.txid}:${u.vout}`;
+			if (!live.has(o) || this.#spent.has(o)) throw new SendError('send.stale');
+		}
+		const prevTxs = await this.#checkedPrevTxs(backend, draft);
+		const xpubs = this.#xpubs!;
+		const changeScript = deriveOutput(xpubs.p2wpkh, 'p2wpkh', 1, this.#snapshot!.nextIndex.p2wpkh.change).script;
+		checkDraft(draft, draft.inputs.map((u) => prevTxs.get(u.txid)!.outs[u.vout]), changeScript);
+
 		const mnemonic = await decryptMnemonic(this.#vault, password);
 		const seed = mnemonicToSeed(mnemonic);
 		let raw: Uint8Array;
 		try {
-			raw = signDraft(draft, seed, await this.#checkedPrevTxs(backend, draft));
+			if (accountXpub(seed, 'p2wpkh') !== xpubs.p2wpkh) throw new SendError('send.signFailed');
+			raw = signDraft(draft, seed, prevTxs);
 		} finally {
 			seed.fill(0);
 		}
@@ -278,13 +300,37 @@ class Wallet {
 		try {
 			answered = await backend.broadcast(raw);
 		} catch (e) {
-			// Rejected: the network refused it, nothing is in flight. Anything else: outcome unknown, keep the record.
+			// Rejected: the network refused it, nothing is in flight. Anything else: outcome unknown, keep the
+			// record and treat the coins as spent until a refresh shows otherwise.
 			if (e instanceof BackendError && e.code === 'backend.rejected') await storage.delete('pendingBroadcast');
+			else this.#markSpent(record.outpoints);
 			throw e;
 		}
+		this.#markSpent(record.outpoints);
 		if (answered.toLowerCase() !== id) throw new BackendError('backend.badData', 'broadcast txid'); // record kept
 		await storage.delete('pendingBroadcast');
 		return id;
+	}
+
+	#markSpent(outpoints: string[]): void {
+		for (const o of outpoints) this.#spent.add(o);
+		if (this.#snapshot) this.#snapshot = this.#withoutSpent(this.#snapshot);
+	}
+
+	/** Drops every outpoint a transaction in the snapshot's history now spends: the server has caught up. */
+	#releaseSpent(snap: Snapshot): void {
+		if (this.#spent.size === 0) return;
+		for (const h of snap.history) {
+			const tx = this.#cache.txs.get(h.txid);
+			for (const i of tx?.ins ?? []) this.#spent.delete(`${i.txid}:${i.vout}`);
+		}
+	}
+
+	#withoutSpent(snap: Snapshot): Snapshot {
+		if (this.#spent.size === 0) return snap;
+		const utxos = snap.utxos.filter((u) => !this.#spent.has(`${u.txid}:${u.vout}`));
+		const confirmed = utxos.reduce((n, u) => (u.height > 0 ? n + u.value : n), 0n);
+		return { ...snap, utxos, confirmed };
 	}
 
 	/** Fetches the transaction behind every input and requires its output to match the draft's value and script. */

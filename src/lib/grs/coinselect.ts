@@ -20,7 +20,8 @@ export type SendErrorCode =
 	| 'send.amount'
 	| 'send.feeRate'
 	| 'send.inProgress'
-	| 'send.signFailed';
+	| 'send.signFailed'
+	| 'send.stale';
 
 export class SendError extends Error {
 	code: SendErrorCode;

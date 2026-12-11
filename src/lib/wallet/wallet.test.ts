@@ -136,16 +136,14 @@ describe('prepareSend', () => {
 		});
 	});
 
-	it('rejects UTXO values the previous transaction does not back up', async () => {
+	it('shows the real value when the server inflates a UTXO, and the draft passes verification', async () => {
 		const w = newWallet();
 		await w.init();
 		chain.inflateBy = 1_000_000n;
 		await w.create(TEST_MNEMONIC, PASSWORD);
 		await w.refresh();
-		expect(w.snapshot?.confirmed).toBe(1_100_000n); // the lie reaches the display ...
-		await expect(w.prepareSend({ destination: dest, amount: 500_000n, feeRate: 1 })).rejects.toMatchObject({
-			code: 'backend.badData'
-		}); // ... but never a signature
+		expect(w.snapshot?.confirmed).toBe(100_000n);
+		await expect(w.prepareSend({ destination: dest, amount: 50_000n, feeRate: 1 })).resolves.toBeTruthy();
 	});
 });
 
@@ -252,5 +250,102 @@ describe('send', () => {
 		await expect(w.send(draft, PASSWORD)).rejects.toMatchObject({ code: 'backend.rejected' });
 		expect(await storage.get('pendingBroadcast')).toBeUndefined();
 		expect(w.sending).toBe(false);
+	});
+
+	describe('stale and duplicate drafts', () => {
+		it('rejects re-sending the same draft with send.stale and broadcasts once', async () => {
+			const w = await readyWallet();
+			const draft = await w.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
+			await w.send(draft, PASSWORD);
+			await expect(w.send(draft, PASSWORD)).rejects.toMatchObject({ code: 'send.stale' });
+			expect(chain.broadcasts).toHaveLength(1);
+		});
+
+		it('rejects a second draft built over the same coins', async () => {
+			const w = await readyWallet();
+			const d1 = await w.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
+			const d2 = await w.prepareSend({ destination: dest, amount: 30_000n, feeRate: 50 });
+			await w.send(d1, PASSWORD);
+			await expect(w.send(d2, PASSWORD)).rejects.toMatchObject({ code: 'send.stale' });
+			expect(chain.broadcasts).toHaveLength(1);
+		});
+
+		it('removes the spent coins from the snapshot at once when the outcome is unknown', async () => {
+			const w = await readyWallet();
+			const draft = await w.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
+			chain.broadcastImpl = async () => {
+				throw new BackendError('backend.offline');
+			};
+			await expect(w.send(draft, PASSWORD)).rejects.toMatchObject({ code: 'backend.offline' });
+			expect(w.snapshot?.utxos).toEqual([]);
+			expect(w.snapshot?.confirmed).toBe(0n);
+		});
+
+		it('keeps hiding the spent coins when a refresh runs before the server shows the spend', async () => {
+			const w = await readyWallet();
+			const draft = await w.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
+			chain.broadcastImpl = async () => {
+				throw new BackendError('backend.offline');
+			};
+			await expect(w.send(draft, PASSWORD)).rejects.toMatchObject({ code: 'backend.offline' });
+			chain.broadcastImpl = async () => 'ff'.repeat(32); // accepted, but never visible in history
+			await w.refresh(); // rebroadcast resolves the record
+			expect(w.snapshot?.utxos.some((u) => draft.inputs.some((i) => i.txid === u.txid))).toBe(false);
+			await expect(w.send(draft, PASSWORD)).rejects.toMatchObject({ code: 'send.stale' });
+		});
+
+		it('a rejected broadcast leaves the coins spendable', async () => {
+			const w = await readyWallet();
+			const draft = await w.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
+			chain.broadcastImpl = async () => {
+				throw new BackendError('backend.rejected', 'nope');
+			};
+			await expect(w.send(draft, PASSWORD)).rejects.toMatchObject({ code: 'backend.rejected' });
+			chain.broadcastImpl = null;
+			await expect(w.send(draft, PASSWORD)).resolves.toHaveLength(64);
+		});
+	});
+
+	describe('draft verification before signing', () => {
+		const tampered = async (edit: (d: Awaited<ReturnType<typeof prep>>) => void) => {
+			const w = await readyWallet();
+			const draft = await prep(w);
+			edit(draft);
+			await expect(w.send(draft, PASSWORD)).rejects.toMatchObject({ code: 'send.signFailed' });
+			expect(chain.broadcasts).toHaveLength(0);
+			expect(await storage.get('pendingBroadcast')).toBeUndefined();
+		};
+		const prep = (w: Awaited<ReturnType<typeof readyWallet>>) =>
+			w.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
+		const other = new Uint8Array([0, 20, ...new Uint8Array(20).fill(5)]);
+
+		it('refuses a changed output value', () => tampered((d) => void (d.tx.outs[0].value += 1_000n)));
+		it('refuses an extra output', () => tampered((d) => void d.tx.outs.push({ script: other, value: 1_000n })));
+		it('refuses a swapped destination script', () => tampered((d) => void (d.tx.outs[0].script = other)));
+		it('refuses a change output that is not our change address', () =>
+			tampered((d) => void (d.tx.outs[1].script = other)));
+		it('refuses a fee that implies more than 1000 sat/vB', () =>
+			tampered((d) => {
+				d.tx.outs[1].value -= 500_000n; // would be negative change; value check trips too
+				d.fee += 500_000n;
+			}));
+
+		it('refuses when the vault decrypts to a different wallet than the stored xpubs', async () => {
+			const w = await readyWallet();
+			const draft = await prep(w);
+			const other = 'legal winner thank year wave sausage worth useful legal winner thank yellow';
+			await storage.set('vault', {
+				version: 1,
+				kdf: { name: 'scrypt', N: 131072, r: 8, p: 1 },
+				salt: '',
+				nonce: '',
+				ciphertext: btoa(JSON.stringify([PASSWORD, other]))
+			});
+			const w2 = newWallet();
+			await w2.init();
+			await w2.refresh(); // let the start-up sync finish so it does not hold the send lock
+			await expect(w2.send(draft, PASSWORD)).rejects.toMatchObject({ code: 'send.signFailed' });
+			expect(chain.broadcasts).toHaveLength(0);
+		});
 	});
 });

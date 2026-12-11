@@ -99,6 +99,29 @@ describe('discover', () => {
 		expect(snap.confirmed).toBe(1_000n);
 	});
 
+	it('takes UTXO values from the verified transaction, not from the server list', async () => {
+		const chain = new FakeChain();
+		chain.fund(ownScript('p2wpkh', 0, 0), 1_000n, 100);
+		chain.inflateBy = 5_000_000n;
+		const snap = await discover(chain, TEST_XPUBS);
+		expect(snap.utxos.map((u) => u.value)).toEqual([1_000n]);
+		expect(snap.confirmed).toBe(1_000n);
+	});
+
+	it('drops listed UTXOs that the transaction does not back up', async () => {
+		const chain = new FakeChain();
+		const id = chain.fund(ownScript('p2wpkh', 0, 0), 1_000n, 100);
+		const real = chain.listUnspent.bind(chain);
+		chain.listUnspent = async (s) => [
+			...(await real(s)),
+			{ txid: id, vout: 7, value: 9n, height: 100 }, // no such output
+			{ txid: 'ab'.repeat(32), vout: 0, value: 9n, height: 100 } // no such transaction
+		];
+		const snap = await discover(chain, TEST_XPUBS);
+		expect(snap.utxos).toHaveLength(1);
+		expect(snap.confirmed).toBe(1_000n);
+	});
+
 	it('never has more than 4 backend calls in flight', async () => {
 		const chain = new FakeChain();
 		for (let i = 0; i < 10; i++) chain.fund(ownScript('p2wpkh', 0, i), 1000n, 100 + i, i);

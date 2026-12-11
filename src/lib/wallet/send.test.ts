@@ -56,6 +56,18 @@ describe('buildDraft / signDraft', () => {
 		expect(draft.tx.ins.every((i) => i.witness.length === 0 && i.scriptSig.length === 0)).toBe(true);
 	});
 
+	it('signs a draft held behind proxies (as a UI state store would)', async () => {
+		const { chain, cache, snapshot } = await funded();
+		const draft = buildDraft({ snapshot, xpubs: TEST_XPUBS, destination: dest, amount: 5_000n, feeRate: 1 });
+		const prevTxs = await prevTxsOf(chain, cache, draft.inputs.map((u) => u.txid));
+		const deep = <T>(o: T): T =>
+			typeof o === 'object' && o !== null && !(o instanceof Uint8Array)
+				? (new Proxy(o as object, { get: (t, k) => deep(Reflect.get(t, k)) }) as T)
+				: o;
+		const raw = signDraft(deep(draft), TEST_SEED, prevTxs);
+		expect(parseTx(raw).ins).toHaveLength(draft.inputs.length);
+	});
+
 	it('refuses to sign when the key does not match the prevout script', async () => {
 		const { chain, cache, snapshot } = await funded();
 		const draft = buildDraft({ snapshot, xpubs: TEST_XPUBS, destination: dest, amount: 5_000n, feeRate: 1 });

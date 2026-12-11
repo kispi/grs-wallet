@@ -159,8 +159,26 @@ export async function discover(
 	// Unconfirmed first, then newest block first.
 	history.sort((a, b) => (b.height === 0 ? Infinity : b.height) - (a.height === 0 ? Infinity : a.height));
 
+	const listed = new Map<string, Utxo>();
+	for (const u of utxoLists.flat()) listed.set(`${u.txid}:${u.vout}`, u);
+	// The server only nominates outpoints; value and script come from the hash-checked transaction, and anything
+	// that transaction does not back up is dropped, so a lying server cannot inflate the balance.
+	const verified = await Promise.all(
+		[...listed.values()].map(async (u): Promise<Utxo | null> => {
+			let tx: Tx;
+			try {
+				tx = await fetchTx(backend, u.txid, cache, limit);
+			} catch (e) {
+				if (e instanceof BackendError && e.code === 'backend.badData') return null;
+				throw e;
+			}
+			const out = tx.outs[u.vout];
+			if (!out || hex(out.script) !== hex(u.script)) return null;
+			return { ...u, value: out.value };
+		})
+	);
 	const byOutpoint = new Map<string, Utxo>();
-	for (const u of utxoLists.flat()) byOutpoint.set(`${u.txid}:${u.vout}`, u);
+	for (const u of verified) if (u) byOutpoint.set(`${u.txid}:${u.vout}`, u);
 
 	const utxos: Utxo[] = [];
 	let confirmed = 0n;
