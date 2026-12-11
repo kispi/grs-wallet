@@ -39,7 +39,7 @@ async function fetchShell(): Promise<Response> {
 }
 
 self.addEventListener('install', (event) => {
-	// No skipWaiting(): a new version waits until the person presses Reload in the page.
+	// No skipWaiting() here: a new version waits until a page tells it to activate (see pwaUpdate.svelte.ts).
 	event.waitUntil(
 		(async () => {
 			const cache = await caches.open(CACHE);
@@ -62,7 +62,7 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-	// Sent by the page only when the person presses Reload.
+	// Sent by the page: right after launch while nothing was touched yet, or when the person presses Reload.
 	if (event.data?.type === 'SKIP_WAITING') void self.skipWaiting();
 	// The page asks which build a waiting worker carries, to name it in the update banner.
 	if (event.data?.type === 'GET_VERSION') event.ports[0]?.postMessage(version);
