@@ -130,7 +130,7 @@ export const ko = {
 	'settings.deleteWarning': '이 기기에서 지갑이 지워져요. 복구 단어가 있어야만 다시 가져올 수 있어요.',
 	'settings.deleteConfirm': '삭제할게요',
 	'settings.save': '저장',
-	'settings.checking': '확인하는 중…',
+	'settings.pendingSend': '송금이 아직 진행 중일 수 있어요. 계속하면 이 기기는 그 송금을 더 이상 추적하지 않아요.',
 	'settings.serverSaved': '서버를 저장했어요',
 	'settings.serverPrivacy': '고른 서버는 이 지갑의 주소와 잔액을 볼 수 있어요.',
 	'settings.restoreOther': '다른 복구 단어로 복구',

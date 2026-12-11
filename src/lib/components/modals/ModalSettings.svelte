@@ -67,10 +67,11 @@
 	}
 
 	async function deleteWallet() {
+		const pending = (await wallet.hasPendingSend()) ? `\n\n${i18n.t('settings.pendingSend')}` : '';
 		const ok = await modal.confirm({
 			danger: true,
 			title: i18n.t('settings.deleteTitle'),
-			message: `${i18n.t('settings.deleteWarning')}\n\n${i18n.t('settings.deleteLost')}`,
+			message: `${i18n.t('settings.deleteWarning')}\n\n${i18n.t('settings.deleteLost')}${pending}`,
 			confirmText: i18n.t('settings.deleteConfirm')
 		});
 		if (!ok) return;

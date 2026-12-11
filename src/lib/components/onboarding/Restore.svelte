@@ -50,10 +50,11 @@
 		submitting = true;
 		try {
 			if (replacing) {
+				const pending = (await wallet.hasPendingSend()) ? `\n\n${i18n.t('settings.pendingSend')}` : '';
 				const ok = await modal.confirm({
 					danger: true,
 					title: i18n.t('onboarding.replaceTitle'),
-					message: i18n.t('onboarding.replaceMessage'),
+					message: i18n.t('onboarding.replaceMessage') + pending,
 					confirmText: i18n.t('onboarding.replaceConfirm')
 				});
 				if (!ok) return;

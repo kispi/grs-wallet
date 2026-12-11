@@ -127,6 +127,10 @@ describe('wallet lifecycle', () => {
 });
 
 describe('reconnect', () => {
+	afterEach(() => {
+		settings.serverUrl = DEFAULT_SERVER;
+	});
+
 	it('opens a new connection to the server now in settings, and closes the old one', async () => {
 		const urls: string[] = [];
 		const closes: string[] = [];
@@ -148,7 +152,6 @@ describe('reconnect', () => {
 		expect(closes).toContain(urls[before - 1]);
 		await w.refresh();
 		expect(w.connection).toBe('connected');
-		settings.serverUrl = DEFAULT_SERVER;
 	});
 
 	it('ignores a refresh that was in flight on the old server and waits for the new one before sending', async () => {
@@ -187,6 +190,33 @@ describe('reconnect', () => {
 		await expect(w.prepareSend({ destination: dest, amount: 1_000n, feeRate: 1 })).resolves.toBeTruthy();
 	});
 
+	it('syncs the new server even when the old discover is cut off and rejects', async () => {
+		class Cut extends FakeChain {
+			fails: ((e: Error) => void)[] = [];
+			stuck = false;
+			async getHistory(script: Uint8Array): Promise<{ txid: string; height: number }[]> {
+				if (this.stuck) await new Promise<void>((_, rej) => this.fails.push(rej));
+				return super.getHistory(script);
+			}
+			close() {
+				for (const f of this.fails.splice(0)) f(new BackendError('backend.offline'));
+			}
+		}
+		const oldChain = new Cut();
+		oldChain.stuck = true;
+		const newChain = new FakeChain();
+		newChain.fund(ownScript('p2wpkh', 0, 0), 50_000n, 100);
+		const backends: FakeChain[] = [oldChain, newChain];
+		const w = createWallet({ createBackend: () => backends.shift()! });
+		await w.init();
+		await w.create(TEST_MNEMONIC, PASSWORD); // refresh now stuck on the old server
+		await new Promise((r) => setTimeout(r, 20));
+		w.reconnect(); // closes the old backend, which rejects its discover
+		await w.refresh(); // joins the running loop, which must rerun against the new server
+		expect(w.snapshot?.confirmed).toBe(50_000n);
+		await expect(w.prepareSend({ destination: dest, amount: 1_000n, feeRate: 1 })).resolves.toBeTruthy();
+	});
+
 	it('does nothing before a wallet exists', async () => {
 		const create = vi.fn(() => chain);
 		const w = createWallet({ createBackend: create });
@@ -220,14 +250,18 @@ describe('wipe and replace', () => {
 		expect(await storage.get('vault')).toBeDefined();
 	});
 
-	it('refuses to wipe or replace while a pending broadcast record exists, and keeps it', async () => {
+	it('a leftover pending record does not block wipe or replace; it is reported and then cleared', async () => {
 		const w = await readyWallet();
+		expect(await w.hasPendingSend()).toBe(false);
 		await storage.set('pendingBroadcast', pending);
-		await expect(w.wipe(PASSWORD)).rejects.toMatchObject({ code: 'send.inProgress' });
-		await expect(w.create(TEST_MNEMONIC, PASSWORD)).rejects.toMatchObject({ code: 'send.inProgress' });
-		expect(w.phase).toBe('ready');
-		expect(await storage.get('pendingBroadcast')).toEqual(pending);
-		expect(await storage.get('vault')).toBeDefined();
+		expect(await w.hasPendingSend()).toBe(true);
+		await w.create(TEST_MNEMONIC, PASSWORD);
+		expect(await storage.get('pendingBroadcast')).toBeUndefined();
+		await storage.set('pendingBroadcast', pending);
+		await w.wipe(PASSWORD);
+		expect(w.phase).toBe('empty');
+		expect(await storage.get('pendingBroadcast')).toBeUndefined();
+		expect(await w.hasPendingSend()).toBe(false);
 	});
 
 	it('replaces a corrupt wallet even with a leftover pending record, clearing it', async () => {
@@ -240,6 +274,29 @@ describe('wipe and replace', () => {
 		expect(await storage.get('pendingBroadcast')).toBeUndefined();
 	});
 
+	it('a snapshot write that lands after a wipe is removed again', async () => {
+		const w = await readyWallet();
+		const set = storage.set.bind(storage);
+		let hold!: () => void;
+		let reached!: () => void;
+		const gate = new Promise<void>((r) => (hold = r));
+		const atWrite = new Promise<void>((r) => (reached = r));
+		vi.spyOn(storage, 'set').mockImplementation(async (k, v) => {
+			if (k === 'snapshot') {
+				reached();
+				await gate;
+			}
+			return set(k, v);
+		});
+		const refreshing = w.refresh(); // will persist its snapshot, held at the write
+		await atWrite;
+		await w.wipe(PASSWORD);
+		hold();
+		await refreshing.catch(() => {});
+		await new Promise((r) => setTimeout(r, 20));
+		expect(await storage.get('snapshot')).toBeUndefined();
+	});
+
 	it('leaves the wallet fully working when wiping fails in storage', async () => {
 		const w = await readyWallet();
 		const close = vi.spyOn(chain, 'close');
@@ -248,6 +305,8 @@ describe('wipe and replace', () => {
 		expect(w.phase).toBe('ready');
 		expect(w.snapshot?.confirmed).toBe(100_000n);
 		expect(close).not.toHaveBeenCalled();
+		await w.refresh(); // a refresh started by the failed wipe must still be able to sync
+		expect(w.connection).toBe('connected');
 		await expect(w.prepareSend({ destination: dest, amount: 1_000n, feeRate: 1 })).resolves.toBeTruthy();
 		expect(await w.revealMnemonic(PASSWORD)).toBe(TEST_MNEMONIC);
 	});

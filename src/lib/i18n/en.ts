@@ -129,7 +129,7 @@ export const en = {
 	'settings.deleteWarning': 'This removes the wallet from this device. You can only get it back with your recovery words.',
 	'settings.deleteConfirm': 'Delete it',
 	'settings.save': 'Save',
-	'settings.checking': 'Checking…',
+	'settings.pendingSend': 'A payment may still be on its way. If you continue, this device will no longer track it.',
 	'settings.serverSaved': 'Server saved',
 	'settings.serverPrivacy': "The server you choose can see this wallet's addresses and balance.",
 	'settings.restoreOther': 'Restore with other words',

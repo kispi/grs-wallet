@@ -77,6 +77,11 @@ class Wallet {
 	get snapshot() {
 		return this.#snapshot;
 	}
+	/** Whether an earlier payment was left unresolved. Wiping or replacing the wallet makes this device forget it. */
+	async hasPendingSend(): Promise<boolean> {
+		return (await storage.get('pendingBroadcast')) !== undefined;
+	}
+
 	get sending() {
 		return this.#sending;
 	}
@@ -192,9 +197,17 @@ class Wallet {
 		if (!this.#vault) throw new Error('wallet.empty');
 		await decryptMnemonic(this.#vault, password); // proves the caller knows it
 		await this.#exclusive(async () => {
-			// Storage first: if it fails the wallet is still whole and working.
-			await storage.clear();
+			// Refreshes already running must not write after the clear. If the clear fails, the wallet carries on
+			// and syncs again from scratch.
 			this.#generation++;
+			try {
+				await storage.clear();
+			} catch (e) {
+				this.#synced = false;
+				this.#cache = newDiscoverCache();
+				void this.refresh().catch(() => {});
+				throw e;
+			}
 			this.#synced = false;
 			this.#backend?.close();
 			this.#backend = null;
@@ -225,10 +238,23 @@ class Wallet {
 			return this.#refreshing;
 		}
 		const run = (async () => {
+			let failure: unknown;
+			let failed = false;
 			do {
 				this.#refreshAgain = false;
-				await this.#refreshOnce();
+				const generation = this.#generation;
+				try {
+					await this.#refreshOnce();
+					failed = false;
+				} catch (e) {
+					// A refresh cut off by a reconnect or wipe is not this run's error: the rerun covers it.
+					if (generation === this.#generation && !this.#refreshAgain) throw e;
+					failure = e;
+					failed = true;
+				}
+				if (generation !== this.#generation) this.#refreshAgain = true;
 			} while (this.#refreshAgain);
+			if (failed) throw failure;
 		})().finally(() => (this.#refreshing = null));
 		this.#refreshing = run;
 		return run;
@@ -348,7 +374,11 @@ class Wallet {
 
 	/** Stores the filtered snapshot, so a reload never shows coins this wallet already spent. */
 	async #persistSnapshot(): Promise<void> {
-		if (this.#snapshot) await storage.set('snapshot', snapshotToJson(this.#snapshot));
+		if (!this.#snapshot) return;
+		const generation = this.#generation;
+		await storage.set('snapshot', snapshotToJson(this.#snapshot));
+		// A wipe or replace that ran during the write must not be left with this snapshot behind.
+		if (generation !== this.#generation) await storage.delete('snapshot').catch(() => {});
 	}
 
 	/** Drops every outpoint a transaction in the snapshot's history now spends: the server has caught up. */
@@ -380,11 +410,14 @@ class Wallet {
 		return prevTxs;
 	}
 
-	/** Runs a change that replaces the whole wallet; refused while a payment is being sent or unresolved. */
+	/**
+	 * Runs a change that replaces the whole wallet; refused while a payment is actively being sent.
+	 * A leftover record of an earlier send does not block it: the coins belong to the mnemonic, not the record.
+	 */
 	async #exclusive<T>(fn: () => Promise<T>): Promise<T> {
 		if (this.#sending) throw new SendError('send.inProgress');
 		return this.#withSendLock(async () => {
-			if (this.#sending || (await storage.get('pendingBroadcast'))) throw new SendError('send.inProgress');
+			if (this.#sending) throw new SendError('send.inProgress');
 			return fn();
 		});
 	}
