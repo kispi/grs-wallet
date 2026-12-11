@@ -24,6 +24,7 @@ export default defineConfig({
 					'connect-src': ['self', 'wss:'],
 					'img-src': ['self', 'data:', 'blob:'],
 					'style-src': ['self', 'unsafe-inline'],
+					'worker-src': ['self'],
 					'object-src': ['none'],
 					'base-uri': ['none']
 				}

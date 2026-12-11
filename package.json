@@ -9,6 +9,7 @@
 		"preview": "vite preview",
 		"test": "vitest run",
 		"check": "svelte-check --tsconfig ./tsconfig.json",
+		"deploy": "bash deploy/deploy.sh",
 		"prepare": "svelte-kit sync"
 	},
 	"dependencies": {

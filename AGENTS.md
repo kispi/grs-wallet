@@ -34,6 +34,7 @@
 - **일을 맡으면 머지와 배포까지가 기본이다.** 배포 전 검증 `npm run test && npm run check && npm run build`을 통과시킨 뒤 PR을 직접 머지하고 `npm run deploy`로 배포한다. 머지·배포 전에 사용자에게 묻지 않는다. 사용자가 "일단 물어봐라"처럼 멈추라고 했을 때만 묻는다.
   - **왜:** 사용자는 일을 시키면 운영에 반영된 상태를 기대한다. 확인 질문은 매번 왕복을 하나 더할 뿐이다.
 - **운영 데이터를 지우는 작업**은 영향받는 데이터가 수백 MB 미만이면 먼저 백업하고 묻지 않고 진행한다. 그 이상이면 먼저 묻는다.
+- **배포 절차:** 브랜치에서 작업 → PR → 검증(`npm run test && npm run check && npm run build`) → main 머지 → main 체크아웃에서 `npm run deploy`. `deploy/deploy.sh`는 작업 트리가 깨끗하고 `HEAD`가 `origin/main`일 때만 돌고, 검증·빌드·업로드·무효화·헬스체크까지 한다. 설정(`SITE_BUCKET` 필수, `SITE_DISTRIBUTION_ID` 선택)은 환경 변수나 커밋하지 않는 `.env.deploy`에 둔다(`deploy/deploy.env.example` 참고). 버킷 이름·배포 ID 같은 인프라 식별자는 레포에 넣지 않는다.
 - **GitHub Actions에 의존하지 않는다.** 배포는 로컬에서 `npm run deploy`로 한다. origin/main과 같은 커밋(태그된 커밋)만 올리고, 배포 뒤 헬스체크까지 확인한다.
 - **문서만 바꾼 변경도 끝까지 푸시한다.**
 - PR 본문과 커밋 본문은 영어, 커밋은 conventional 스타일로 쓴다.
