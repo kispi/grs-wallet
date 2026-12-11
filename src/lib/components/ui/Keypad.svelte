@@ -7,18 +7,26 @@
 	const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'] as const;
 </script>
 
-<div class="grid grid-cols-3 gap-1.5 max-[700px]:gap-1">
+<div class="grid grid-cols-3 gap-1 max-[700px]:gap-0.5">
 	{#each KEYS as key (key)}
 		<button
 			type="button"
-			class="num min-h-12 rounded-lg border border-line bg-surface-2 text-2xl font-medium touch-manipulation transition-colors duration-100 select-none max-[600px]:min-h-11 [@media(min-height:760px)]:min-h-14 hover:border-line-strong active:border-accent active:bg-accent-soft active:text-accent"
+			data-haptic
+			class="num min-h-12 rounded-full text-[1.75rem] font-medium touch-manipulation transition-[background-color,transform] duration-100 select-none max-[600px]:min-h-11 [@media(min-height:760px)]:min-h-14 active:scale-95 active:bg-accent-soft"
 			aria-label={key === 'back' ? i18n.t('common.delete') : undefined}
 			onclick={() => {
 				value = keypadPress(value, key);
 				onpress?.();
 			}}
 		>
-			{key === 'back' ? '⌫' : key}
+			{#if key === 'back'}
+				<svg viewBox="0 0 24 24" class="mx-auto size-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M9 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6-7z" />
+					<path d="m12.5 9.5 5 5m0-5-5 5" />
+				</svg>
+			{:else}
+				{key}
+			{/if}
 		</button>
 	{/each}
 </div>

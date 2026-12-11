@@ -14,6 +14,6 @@
 	const svg = $derived(qrSvg(text, { mark }));
 </script>
 
-<div role="img" aria-label={label} class="aspect-square w-full overflow-hidden rounded-sm bg-white ring-1 ring-line-strong/50 [&>svg]:size-full">
+<div role="img" aria-label={label} class="aspect-square w-full overflow-hidden rounded-3xl bg-white shadow-card [&>svg]:size-full">
 	{@html svg}
 </div>

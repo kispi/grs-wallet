@@ -7,10 +7,10 @@
 	count follows the width of the grid's own box (auto-fill), not the viewport, because the sheet that holds it is
 	narrower than the screen. A cell is wide enough for the index plus the longest BIP39 words at text-base.
 -->
-<ol class="grid grid-cols-[repeat(auto-fill,minmax(7.25rem,1fr))] gap-2">
+<ol data-selectable class="grid grid-cols-[repeat(auto-fill,minmax(7.25rem,1fr))] gap-2">
 	{#each words as word, i (i)}
-		<li class="flex min-w-0 items-baseline gap-1.5 rounded-md border border-line bg-surface-2 px-2.5 py-3 text-base font-medium">
-			<span class="num w-4 shrink-0 text-right text-sm tracking-normal text-accent">{i + 1}</span>
+		<li class="flex min-w-0 items-baseline gap-1.5 rounded-xl bg-card px-3 py-3 text-base font-medium shadow-card">
+			<span class="num w-4 shrink-0 text-right text-sm tracking-normal text-muted">{i + 1}</span>
 			<span class="whitespace-nowrap">{word}</span>
 		</li>
 	{/each}

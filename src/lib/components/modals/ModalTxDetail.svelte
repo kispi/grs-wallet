@@ -46,7 +46,7 @@
 		</div>
 		<div class="flex flex-col gap-1">
 			<dt class="tx-label">{i18n.t('tx.id')}</dt>
-			<dd class="rounded-lg border border-line bg-surface-2 p-3 font-mono text-sm break-all select-all">{item.txid}</dd>
+			<dd class="rounded-2xl bg-card p-4 font-mono text-sm break-all shadow-card select-all">{item.txid}</dd>
 		</div>
 	</dl>
 
@@ -57,7 +57,7 @@
 				href={explorerUrl}
 				target="_blank"
 				rel="noopener noreferrer"
-				class="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-lg border border-line-strong bg-accent-soft px-4 text-base font-bold tx-btn text-accent transition duration-150 active:scale-[0.98] active:brightness-95"
+				class="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-accent-soft px-5 text-base font-semibold tx-btn text-accent transition duration-150 active:scale-[0.97]"
 			>
 				{i18n.t('tx.explorer')}
 				<svg viewBox="0 0 24 24" class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" /></svg>

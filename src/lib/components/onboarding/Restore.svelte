@@ -27,6 +27,8 @@
 
 	let text = $state('');
 	let step = $state<'words' | 'password'>('words');
+	/** Which way the next screen slides in. */
+	let direction = $state<'forward' | 'back'>('forward');
 	let busy = $state(false);
 	let restoreError = $state('');
 	/** Guards against a second submit while the replace confirmation is open (busy is not shown yet). */
@@ -48,7 +50,10 @@
 	/** One step back, for the on-screen button and the system Back alike. Refused while the wallet is being created. */
 	function back(): boolean | void {
 		if (busy) return false;
-		if (step === 'password') step = 'words';
+		if (step === 'password') {
+			direction = 'back';
+			step = 'words';
+		}
 		else onback();
 	}
 
@@ -89,15 +94,15 @@
 </script>
 
 {#if step === 'words'}
-	<Screen title={newPassword ? i18n.t('onboarding.restoreNewPasswordTitle') : i18n.t('onboarding.restoreTitle')} onback={back} onsubmit={() => valid && (step = 'password')}>
+	<Screen title={newPassword ? i18n.t('onboarding.restoreNewPasswordTitle') : i18n.t('onboarding.restoreTitle')} onback={back} {direction} onsubmit={() => valid && ((direction = 'forward'), (step = 'password'))}>
 		<div class="flex flex-col gap-2">
-			<label for="restore-words" class="tx-label">{newPassword ? i18n.t('onboarding.restoreNewPasswordHint') : i18n.t('onboarding.restoreHint')}</label>
+			<label for="restore-words" class="tx-label px-1">{newPassword ? i18n.t('onboarding.restoreNewPasswordHint') : i18n.t('onboarding.restoreHint')}</label>
 			<textarea
 				id="restore-words"
 				rows="5"
-				class="w-full resize-none rounded-lg border bg-surface-2 p-4 font-mono text-lg text-fg outline-none placeholder:text-muted focus:border-accent focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_28%,transparent)] {errorCode
+				class="w-full resize-none rounded-2xl border-2 bg-card p-4 font-mono text-base text-fg shadow-card outline-none placeholder:text-muted focus:border-accent {errorCode
 					? 'border-danger'
-					: 'border-line-strong/60'}"
+					: 'border-transparent'}"
 				placeholder={i18n.t('onboarding.mnemonicEnter')}
 				autocomplete="off"
 				autocapitalize="none"
@@ -122,6 +127,7 @@
 		{busy}
 		error={restoreError}
 		onback={back}
+		{direction}
 		onsubmit={restore}
 	/>
 {/if}

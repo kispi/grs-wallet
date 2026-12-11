@@ -9,6 +9,7 @@
 	import Button from '#lib/components/ui/Button.svelte';
 	import Field from '#lib/components/ui/Field.svelte';
 	import Qr from '#lib/components/ui/Qr.svelte';
+	import Segmented from '#lib/components/ui/Segmented.svelte';
 	import { groupAddress } from './groupAddress.js';
 
 	let { close }: { close: (value?: unknown) => void } = $props();
@@ -51,7 +52,7 @@
 
 	<button
 		type="button"
-		class="brackets mx-auto w-full max-w-72 rounded-sm transition-opacity disabled:opacity-30"
+		class="mx-auto block w-full max-w-64 rounded-3xl transition-[opacity,transform] active:scale-[0.98] disabled:opacity-30"
 		disabled={blocked}
 		onclick={copyAddress}
 	>
@@ -68,7 +69,7 @@
 
 	<button
 		type="button"
-		class="flex flex-col items-center gap-2 rounded-lg border border-line bg-surface-2 px-3 py-3 active:bg-accent-soft disabled:opacity-30"
+		class="flex flex-col items-center gap-2 rounded-2xl bg-card px-4 py-4 shadow-card active:bg-accent-soft disabled:opacity-30"
 		disabled={blocked}
 		onclick={copyAddress}
 	>
@@ -83,7 +84,7 @@
 	<div class="flex flex-col gap-3">
 		<button
 			type="button"
-			class="flex min-h-12 items-center justify-between rounded-lg text-base font-semibold tx-btn text-muted"
+			class="flex min-h-12 items-center justify-between rounded-xl px-2 text-base font-semibold tx-btn text-muted"
 			aria-expanded={optionsOpen}
 			aria-controls="receive-options"
 			onclick={() => (optionsOpen = !optionsOpen)}
@@ -104,22 +105,14 @@
 					{#snippet trailing()}<span class="pl-2 text-lg text-muted">GRS</span>{/snippet}
 				</Field>
 				{#if RECEIVE_KINDS.length > 1}
-					<div role="group" aria-label={i18n.t('receive.format')} class="flex flex-col gap-2">
-						<span class="tx-label">{i18n.t('receive.format')}</span>
-						<div class="flex gap-2">
-							{#each RECEIVE_KINDS as k (k)}
-								<button
-									type="button"
-									aria-pressed={kind === k}
-									class="num min-h-12 flex-1 rounded-lg border px-2 text-sm font-semibold {kind === k
-										? 'border-accent bg-accent-soft text-accent shadow-[inset_0_0_0_1px_var(--accent)]'
-										: 'border-line bg-surface-2 text-muted'}"
-									onclick={() => (kind = k)}
-								>
-									{i18n.t(`receive.kind.${k}`)}
-								</button>
-							{/each}
-						</div>
+					<div class="flex flex-col gap-2">
+						<span class="tx-label px-1">{i18n.t('receive.format')}</span>
+						<Segmented
+							label={i18n.t('receive.format')}
+							options={RECEIVE_KINDS.map((k) => ({ value: k, label: i18n.t(`receive.kind.${k}`) }))}
+							value={kind}
+							onselect={(k) => (kind = k)}
+						/>
 					</div>
 				{/if}
 			</div>

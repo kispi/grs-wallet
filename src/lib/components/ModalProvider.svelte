@@ -34,6 +34,7 @@
 	import { i18n } from '#lib/i18n.svelte.js';
 	import { releaseAction, sheetOffset } from '#lib/sheetDrag.js';
 	import { backStack } from '#lib/backStack.js';
+	import { cubicIn } from 'svelte/easing';
 
 	const top = $derived(modal.stack.at(-1));
 
@@ -99,6 +100,28 @@
 	// Bottom-sheet drag: the grab strip follows the pointer; where the sheet may close, a long or fast enough
 	// drag down (or a tap on the pill) folds it away through the same `resolve` as Close and the backdrop.
 	const SETTLE_MS = 180;
+	/** Sheets that were dragged off the screen already: they close without a second slide. */
+	const draggedAway = new Set<string>();
+	const wideScreen = () => matchMedia('(min-width: 640px)').matches;
+
+	/** The sheet leaves like it came: down off the screen on a phone, a fade and shrink as a card on a wide screen. */
+	function sheetOut(node: Element, { id }: { id: string }) {
+		const instant = draggedAway.has(id);
+		// While it leaves it must not catch a tap meant for the sheet underneath.
+		const root = node.closest<HTMLElement>('[data-modal-root]');
+		if (root) {
+			root.inert = true;
+			root.style.pointerEvents = 'none';
+		}
+		if (instant || reducedMotion()) return { duration: 0 };
+		if (wideScreen()) return { duration: 160, css: (t: number) => `opacity: ${t}; transform: scale(${0.97 + 0.03 * t})` };
+		return { duration: 260, easing: cubicIn, css: (_t: number, u: number) => `transform: translateY(${u * 100}%)` };
+	}
+	function scrimOut(_node: Element, { id }: { id: string }) {
+		const instant = draggedAway.has(id);
+		if (instant || reducedMotion()) return { duration: 0 };
+		return { duration: 240, css: (t: number) => `opacity: ${t}` };
+	}
 	interface Drag {
 		id: string;
 		pointerId: number;
@@ -192,7 +215,11 @@
 				() => {
 					drag = null;
 					const entry = modal.stack.find((m) => m.id === id);
-					if (close && entry && mayDismiss('drag', entry)) entry.resolve(undefined);
+					if (close && entry && mayDismiss('drag', entry)) {
+						draggedAway.add(id);
+						setTimeout(() => draggedAway.delete(id), 1000);
+						entry.resolve(undefined);
+					}
 				},
 				still ? 0 : SETTLE_MS
 			);
@@ -209,12 +236,13 @@
 {#each modal.stack as entry, i (entry.id)}
 	{@const Body = entry.component}
 	{@const isTop = i === modal.stack.length - 1}
-	<div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6" inert={!isTop}>
+	<div data-modal-root class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6" inert={!isTop}>
 		<button
 			type="button"
 			tabindex="-1"
 			aria-hidden="true"
-			class="absolute inset-0 animate-fade-in cursor-default bg-scrim backdrop-blur-[3px]"
+			out:scrimOut={{ id: entry.id }}
+			class="absolute inset-0 animate-fade-in cursor-default bg-scrim"
 			style:opacity={drag?.id === entry.id && drag.shown > 0 && drag.height > 0 ? Math.max(0, 1 - drag.shown / drag.height) : undefined}
 			style:transition={drag?.id === entry.id && drag.settling ? `opacity ${SETTLE_MS}ms ease-out` : undefined}
 			onclick={onBackdrop}
@@ -224,9 +252,10 @@
 			aria-modal="true"
 			tabindex="-1"
 			use:dialog={entry.id}
+			out:sheetOut={{ id: entry.id }}
 			style:transform={drag?.id === entry.id ? `translateY(${drag.shown}px)` : undefined}
 			style:transition={drag?.id === entry.id ? (drag.settling ? `transform ${SETTLE_MS}ms ease-out` : 'none') : undefined}
-			class="relative flex max-h-[90dvh] w-full animate-sheet-up flex-col overflow-y-auto rounded-t-[1.25rem] bg-surface ring-1 ring-line-strong/70 ring-inset shadow-[var(--sheet-shadow)] outline-none transition-transform before:pointer-events-none before:absolute before:inset-x-10 before:top-0 before:h-px before:bg-[linear-gradient(90deg,transparent,var(--accent),transparent)] before:opacity-70 sm:max-w-md sm:animate-pop-in sm:rounded-xl"
+			class="relative flex max-h-[90dvh] w-full animate-sheet-up flex-col overflow-y-auto overscroll-contain rounded-t-[1.75rem] bg-sheet shadow-[var(--sheet-shadow)] outline-none transition-transform sm:max-w-md sm:animate-pop-in sm:rounded-3xl"
 		>
 			<!-- Grab strip for dragging the sheet down; hidden on wider screens where the modal is a centred card. -->
 			<div
@@ -243,13 +272,14 @@
 					type="button"
 					data-sheet-handle
 					aria-label={i18n.t('common.close')}
+					data-no-ripple
 					class="group flex h-11 w-16 items-center justify-center rounded-lg"
 					onclick={(e) => e.detail === 0 && handleKey(entry)}
 				>
-					<span class="h-[3px] w-10 rounded-full bg-line-strong transition-colors group-hover:bg-accent" aria-hidden="true"></span>
+					<span class="h-1 w-9 rounded-full bg-muted/40 transition-colors group-hover:bg-muted/70" aria-hidden="true"></span>
 				</button>
 			</div>
-			<div class="p-6 pt-1 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pt-6 sm:pb-6">
+			<div class="px-5 pt-1 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6">
 				<Body {...entry.props} close={entry.resolve} setLocked={(v: boolean) => modal.setLocked(entry.id, v)} />
 			</div>
 		</div>

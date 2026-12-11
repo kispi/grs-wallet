@@ -1,9 +1,10 @@
 @import 'tailwindcss';
 
 /*
- * Cybernetic Groestlcoin blue. One signature colour family sampled from the logo (#00a0d2 to #00689a), a blue-black ground, hairline borders and
- * glow only where it marks the action or the money. Light by default, dark via the OS setting; both follow the same
- * identity. Every text pair is checked for WCAG AA (4.5:1; the large balance clears 3:1 by a wide margin).
+ * Groestlcoin blue, dressed as a phone app: a flat tinted ground, white cards that lift off it with soft shadows, one
+ * gradient "card" for the balance, pill-shaped controls and big round corners. The colour family is sampled from the logo
+ * (#00a0d2 to #00689a). Light by default, dark via the OS setting; both follow the same identity. Every text pair is
+ * checked for WCAG AA (4.5:1; large numerals clear 3:1 by a wide margin).
  */
 :root {
 	color-scheme: light dark;
@@ -12,7 +13,7 @@
 	--surface-2: #f3f9fc;
 	--fg: #07202e;
 	--muted: #44606f;
-	--line: #c2d7e3;
+	--line: #c9dce7;
 	--line-strong: #6aa5c3;
 	--accent: #00699e;
 	--accent-fg: #ffffff;
@@ -21,14 +22,23 @@
 	--danger-fg: #ffffff;
 	--success: #0a6b4b;
 	--warning: #8a5200;
-	--scrim: rgb(4 20 32 / 0.55);
-	/* Light theme: no neon, a soft blue lift instead of a glow. */
-	--glow: 0 6px 18px -6px rgb(0 105 158 / 0.4);
+	--scrim: rgb(4 20 32 / 0.5);
+	/* A card on the page is white; a sheet is a tinted ground of its own and the cards inside it are white again. */
+	--card: var(--surface);
+	--sheet: #eef4f8;
+	--sheet-card: #ffffff;
+	/* Elevation: 1 for resting cards, 2 for what floats (balance card, toasts, sheets). */
+	--elev-1: 0 1px 2px rgb(7 32 46 / 0.05), 0 2px 10px -2px rgb(7 32 46 / 0.08);
+	--elev-2: 0 2px 4px rgb(7 32 46 / 0.06), 0 14px 30px -10px rgb(0 70 110 / 0.35);
+	--glow: 0 6px 16px -6px rgb(0 105 158 / 0.5);
 	--glow-text: none;
-	--sheet-shadow: 0 -10px 40px -12px rgb(0 70 110 / 0.3);
-	--grid: rgb(0 105 158 / 0.07);
-	--halo: rgb(0 140 210 / 0.15);
+	--sheet-shadow: 0 -8px 40px -12px rgb(0 40 70 / 0.35);
+	--halo: rgb(0 140 210 / 0.12);
 	--mark-glow: 0 3px 8px rgb(0 105 158 / 0.28);
+	/* The balance card. White on its darkest and lightest stop is above 4.5:1. */
+	--hero: linear-gradient(150deg, #00729f 0%, #005d88 55%, #00496d 100%);
+	--hero-fg: #ffffff;
+	--hero-fg-soft: #e3f5fd;
 	--mono:
 		ui-monospace, 'SF Mono', SFMono-Regular, 'Cascadia Mono', Menlo, Consolas, 'Liberation Mono', monospace;
 }
@@ -36,26 +46,29 @@
 @media (prefers-color-scheme: dark) {
 	:root {
 		--bg: #040d15;
-		--surface: #08151f;
-		--surface-2: #0c1e2b;
+		--surface: #0a1822;
+		--surface-2: #0f2230;
 		--fg: #e2f1f8;
 		--muted: #86a5b6;
-		--line: #12303f;
+		--line: #15333f;
 		--line-strong: #1d6486;
 		--accent: #2bbdf0;
 		--accent-fg: #021019;
-		--accent-soft: #08283b;
+		--accent-soft: #0b2c40;
 		--danger: #ff7a72;
 		--danger-fg: #1a0705;
 		--success: #47e0a4;
 		--warning: #f4b85a;
-		--scrim: rgb(2 8 14 / 0.72);
-		--glow: 0 0 20px -4px rgb(43 189 240 / 0.4), 0 0 0 1px rgb(43 189 240 / 0.5);
-		--glow-text: 0 0 22px rgb(43 189 240 / 0.24);
-		--sheet-shadow: 0 -14px 48px -16px rgb(43 189 240 / 0.26);
-		--grid: rgb(43 189 240 / 0.05);
-		--halo: rgb(43 189 240 / 0.11);
+		--scrim: rgb(0 4 8 / 0.7);
+		--sheet: #0a1822;
+		--sheet-card: #112a3b;
+		--elev-1: inset 0 0 0 1px rgb(255 255 255 / 0.04), 0 2px 12px rgb(0 0 0 / 0.35);
+		--elev-2: inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 16px 32px -12px rgb(0 0 0 / 0.7);
+		--glow: 0 6px 20px -6px rgb(43 189 240 / 0.55);
+		--sheet-shadow: 0 -10px 48px -12px rgb(0 0 0 / 0.8);
+		--halo: rgb(43 189 240 / 0.1);
 		--mark-glow: 0 0 14px rgb(43 189 240 / 0.45);
+		--hero: linear-gradient(150deg, #0b5a82 0%, #08425f 55%, #062d43 100%);
 	}
 }
 
@@ -63,6 +76,8 @@
 	--color-bg: var(--bg);
 	--color-surface: var(--surface);
 	--color-surface-2: var(--surface-2);
+	--color-card: var(--card);
+	--color-sheet: var(--sheet);
 	--color-fg: var(--fg);
 	--color-muted: var(--muted);
 	--color-line: var(--line);
@@ -77,64 +92,108 @@
 	--color-scrim: var(--scrim);
 	--font-mono: var(--mono);
 	--shadow-glow: var(--glow);
+	--shadow-card: var(--elev-1);
+	--shadow-raised: var(--elev-2);
+	/* Big, soft corners: the biggest tell of a phone app next to a web page. */
+	--radius-sm: 0.5rem;
+	--radius-md: 0.75rem;
+	--radius-lg: 1rem;
+	--radius-xl: 1.25rem;
+	--radius-2xl: 1.5rem;
+	--radius-3xl: 1.75rem;
 }
 
 @layer base {
 	html {
 		-webkit-text-size-adjust: 100%;
+		background: var(--bg);
+		/* No rubber-band of the page itself (it would show the bare background), and no double-tap zoom. */
+		overscroll-behavior: none;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
 	}
 	body {
 		background: var(--bg);
 		color: var(--fg);
 		font-family:
-			system-ui, -apple-system, 'Segoe UI', Roboto, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+			system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Apple SD Gothic Neo', 'Noto Sans KR',
+			'Malgun Gothic', sans-serif;
 		font-size: 1.0625rem;
 		line-height: 1.5;
+		-webkit-font-smoothing: antialiased;
+		-moz-osx-font-smoothing: grayscale;
+		overscroll-behavior: none;
+		/* Chrome of an app is not text: no selecting it, no text cursor, no long-press callout. What a person may need to
+		   copy (addresses, transaction ids, recovery words, anything typed) opts back in below. */
+		cursor: default;
+		-webkit-user-select: none;
+		user-select: none;
+		-webkit-touch-callout: none;
 	}
-	/* Backdrop: a blue halo at the top and a faint blueprint grid that fades out downwards. Pure CSS. */
+	input,
+	textarea,
+	[data-selectable],
+	.select-all,
+	.select-text {
+		-webkit-user-select: text;
+		user-select: text;
+		-webkit-touch-callout: default;
+	}
+	input,
+	textarea {
+		cursor: text;
+	}
+	/* A soft tinted glow at the top, like the header wash of a banking app. Pure CSS. */
 	body::before {
 		content: '';
 		position: fixed;
 		inset: 0;
 		z-index: -1;
 		pointer-events: none;
-		background:
-			radial-gradient(120% 60% at 50% -10%, var(--halo), transparent 70%),
-			linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 28px 28px,
-			linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 28px 28px;
-		-webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 85%);
-		mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 85%);
+		background: radial-gradient(120% 45% at 50% -8%, var(--halo), transparent 70%);
 	}
 	:focus-visible {
 		outline: 2px solid var(--accent);
-		outline-offset: 3px;
+		outline-offset: 2px;
 	}
-	/* Pointer cursor on everything that acts, in one place so a new control cannot forget it. */
+	[role='dialog'] {
+		--card: var(--sheet-card);
+	}
+	/* Hosts of the press ripple (see lib/ui/ripple.ts) need a box to draw in; a utility such as `absolute` still wins. */
 	button,
 	a[href],
 	[role='button'],
-	summary,
-	label[for],
-	label:has(input[type='checkbox'], input[type='radio']),
-	select,
-	input[type='checkbox'],
-	input[type='radio'],
-	[data-sheet-handle] {
-		cursor: pointer;
+	summary {
+		position: relative;
+		-webkit-tap-highlight-color: transparent;
 	}
-	:is(button, [role='button'], select, input, textarea):disabled,
-	[aria-disabled='true'],
-	:is(label:has(input:disabled)) {
-		cursor: not-allowed;
-	}
-	/* The drag strip above a sheet: open hand while it can be grabbed, closed hand while it moves. */
-	[data-sheet-strip],
-	[data-sheet-strip] [data-sheet-handle] {
-		cursor: grab;
-	}
-	[data-sheet-strip]:active,
-	[data-sheet-strip]:active [data-sheet-handle] {
-		cursor: grabbing;
+	/* A pointer on what acts, for people with a mouse; a touch screen has no cursor to change. */
+	@media (hover: hover) and (pointer: fine) {
+		button,
+		a[href],
+		[role='button'],
+		summary,
+		label[for],
+		label:has(input[type='checkbox'], input[type='radio']),
+		select,
+		input[type='checkbox'],
+		input[type='radio'],
+		[data-sheet-handle] {
+			cursor: pointer;
+		}
+		:is(button, [role='button'], select, input, textarea):disabled,
+		[aria-disabled='true'],
+		:is(label:has(input:disabled)) {
+			cursor: not-allowed;
+		}
+		[data-sheet-strip],
+		[data-sheet-strip] [data-sheet-handle] {
+			cursor: grab;
+		}
+		[data-sheet-strip]:active,
+		[data-sheet-strip]:active [data-sheet-handle] {
+			cursor: grabbing;
+		}
 	}
 	::selection {
 		background: var(--accent);
@@ -143,28 +202,17 @@
 }
 
 @layer components {
-	/* Small uppercase caption; Korean has no case, so it gets less tracking and a touch more size. */
+	/* A small caption above a field or a group. Sentence case, like the section headers of a settings app. */
 	.tx-label {
-		font-size: 0.75rem;
-		line-height: 1rem;
-		font-weight: 600;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
-		color: var(--muted);
-	}
-	.tx-label:lang(ko) {
 		font-size: 0.8125rem;
-		letter-spacing: 0;
-		text-transform: none;
+		line-height: 1.125rem;
+		font-weight: 600;
+		letter-spacing: 0.01em;
+		color: var(--muted);
 	}
 	/* Button caption. */
 	.tx-btn {
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
-	}
-	.tx-btn:lang(ko) {
-		letter-spacing: 0;
-		text-transform: none;
+		letter-spacing: 0.01em;
 	}
 	/* Korean wraps between words, never inside one, and takes no tracking. */
 	:lang(ko) {
@@ -174,11 +222,10 @@
 	:is(h1, h2, h3):lang(ko) {
 		letter-spacing: 0;
 	}
-	/* Numerals: monospaced, tabular. */
+	/* Numerals: the system font with tabular figures, so amounts line up without looking like a terminal. */
 	.num {
-		font-family: var(--mono);
-		font-variant-numeric: tabular-nums;
-		letter-spacing: -0.02em;
+		font-variant-numeric: tabular-nums lining-nums;
+		letter-spacing: -0.01em;
 	}
 	/* Big numbers shrink to fit their box instead of wrapping: the wrapper is the size container, --n the character count. */
 	.fit-box {
@@ -186,39 +233,56 @@
 		width: 100%;
 	}
 	.fit-num {
-		font-size: clamp(0.75rem, calc(100cqw / (var(--n, 8) * 0.62)), var(--fit-max, 3.25rem));
+		font-size: clamp(0.75rem, calc(100cqw / (var(--n, 8) * 0.6)), var(--fit-max, 3.25rem));
 		white-space: nowrap;
 	}
 	.mark-glow {
 		filter: drop-shadow(var(--mark-glow));
 	}
-	/* A hairline panel; `cut` clips its top-right corner and draws the diagonal as a luminous line. */
-	.hud {
+	/* The balance card: gradient, two soft discs for depth, clipped to its round corners. */
+	.hero {
 		position: relative;
-		border: 1px solid var(--line);
-		background: var(--surface);
+		overflow: hidden;
+		background: var(--hero);
+		color: var(--hero-fg);
 	}
-	.cut {
-		--cut: 18px;
-		clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%);
-	}
-	.cut::after {
+	.hero::before,
+	.hero::after {
 		content: '';
 		position: absolute;
-		top: -1px;
-		right: -1px;
-		width: var(--cut);
-		height: var(--cut);
+		border-radius: 9999px;
 		pointer-events: none;
-		background: linear-gradient(
-			to top right,
-			transparent calc(50% - 0.5px),
-			var(--line-strong) calc(50% - 0.5px),
-			var(--line-strong) calc(50% + 0.5px),
-			transparent calc(50% + 0.5px)
-		);
+		background: radial-gradient(circle at 30% 30%, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0));
 	}
-	/* Four corner brackets drawn outside the element, 6px away, so what sits inside keeps its full size. */
+	.hero::before {
+		width: 14rem;
+		height: 14rem;
+		top: -6rem;
+		right: -4rem;
+	}
+	.hero::after {
+		width: 10rem;
+		height: 10rem;
+		bottom: -6rem;
+		left: -3rem;
+		opacity: 0.7;
+	}
+	/* Loading placeholder: a pale bar with a light band sweeping across it. */
+	.skeleton {
+		position: relative;
+		overflow: hidden;
+		background: var(--line);
+		border-radius: 0.5rem;
+	}
+	.skeleton::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		transform: translateX(-100%);
+		background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 70%, transparent), transparent);
+		animation: shimmer 1.4s ease-in-out infinite;
+	}
+	/* Four corner brackets drawn outside the element, 6px away, so what sits inside keeps its full size. (The camera viewfinder.) */
 	.brackets {
 		position: relative;
 	}
@@ -240,11 +304,47 @@
 			linear-gradient(var(--c), var(--c)) bottom right / 2px var(--b);
 		background-repeat: no-repeat;
 	}
-	/* Ruler ticks along an edge. */
-	.ticks {
-		background: repeating-linear-gradient(90deg, var(--line-strong) 0 1px, transparent 1px 10px) 0 0 / 100% 5px
-			no-repeat;
+	/* Press feedback (lib/ui/ripple.ts): a clipping layer inside the control and the wave that grows in it. */
+	[data-ripple-layer] {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		overflow: hidden;
+		border-radius: inherit;
+		pointer-events: none;
 	}
+	[data-ripple-wave] {
+		position: absolute;
+		border-radius: 9999px;
+		background: currentColor;
+		opacity: 0.16;
+		pointer-events: none;
+		will-change: transform, opacity;
+	}
+}
+
+@keyframes shimmer {
+	to {
+		transform: translateX(100%);
+	}
+}
+@keyframes screen-in {
+	from {
+		opacity: 0;
+		transform: translateX(28px);
+	}
+}
+@keyframes screen-in-back {
+	from {
+		opacity: 0;
+		transform: translateX(-28px);
+	}
+}
+@utility animate-screen-in {
+	animation: screen-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@utility animate-screen-back {
+	animation: screen-in-back 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes sheet-up {
@@ -396,7 +496,7 @@
 }
 
 @utility animate-sheet-up {
-	animation: sheet-up 0.3s cubic-bezier(0.2, 0.9, 0.25, 1);
+	animation: sheet-up 0.42s cubic-bezier(0.32, 0.72, 0, 1);
 }
 @utility animate-fade-in {
 	animation: fade-in 0.2s ease-out;
@@ -405,7 +505,7 @@
 	animation: pop-in 0.2s ease-out;
 }
 @utility animate-toast-in {
-	animation: toast-in 0.24s cubic-bezier(0.2, 0.9, 0.25, 1);
+	animation: toast-in 0.32s cubic-bezier(0.32, 0.72, 0, 1);
 }
 @utility animate-rise-in {
 	animation: rise-in 0.45s cubic-bezier(0.2, 0.9, 0.25, 1) both;

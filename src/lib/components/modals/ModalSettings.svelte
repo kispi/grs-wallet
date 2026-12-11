@@ -11,6 +11,7 @@
 	import { wallet } from '#lib/wallet/wallet.svelte.js';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Field from '#lib/components/ui/Field.svelte';
+	import Segmented from '#lib/components/ui/Segmented.svelte';
 	import ModalMnemonic from './ModalMnemonic.svelte';
 
 	/** Closing with `'restore'` asks the page to open the restore screen. */
@@ -101,28 +102,25 @@
 		}
 	}
 
-	const rowClass = 'flex min-h-14 w-full items-center justify-between gap-3 border-b border-line px-2 py-2 text-left text-lg font-medium transition-colors first:border-t hover:bg-accent-soft/60 active:bg-accent-soft';
+	const rowClass = 'flex min-h-14 w-full items-center justify-between gap-3 px-4 py-2 text-left text-base font-medium transition-colors active:bg-accent-soft/50';
+	const linkClass = 'inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-muted';
 </script>
+
+{#snippet chevron()}
+	<svg viewBox="0 0 24 24" class="size-5 shrink-0 text-muted" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+{/snippet}
 
 <div class="flex flex-col gap-6">
 	<h2 data-modal-title class="text-2xl font-bold tracking-tight">{i18n.t('settings.title')}</h2>
 
-	<div role="group" aria-label={i18n.t('settings.language')} class="flex flex-col gap-2">
-		<span class="tx-label">{i18n.t('settings.language')}</span>
-		<div class="flex gap-2">
-			{#each LOCALES as l (l.code)}
-				<button
-					type="button"
-					aria-pressed={i18n.locale === l.code}
-					class="min-h-12 flex-1 rounded-lg border px-2 text-base font-semibold {i18n.locale === l.code
-						? 'border-accent bg-accent-soft text-accent shadow-[inset_0_0_0_1px_var(--accent)]'
-						: 'border-line bg-surface-2 text-muted'}"
-					onclick={() => i18n.setLocale(l.code)}
-				>
-					{i18n.t(l.label)}
-				</button>
-			{/each}
-		</div>
+	<div class="flex flex-col gap-2">
+		<span class="tx-label px-1">{i18n.t('settings.language')}</span>
+		<Segmented
+			label={i18n.t('settings.language')}
+			options={LOCALES.map((l) => ({ value: l.code, label: i18n.t(l.label) }))}
+			value={i18n.locale}
+			onselect={(code) => i18n.setLocale(code)}
+		/>
 	</div>
 
 	<form
@@ -142,6 +140,7 @@
 			autocapitalize="none"
 			spellcheck={false}
 			placeholder={DEFAULT_SERVER}
+			mono
 			oninput={() => (serverError = '')}
 		/>
 		<div class="flex flex-col gap-2">
@@ -154,28 +153,29 @@
 		</div>
 	</form>
 
-	<div class="flex flex-col">
+	<div class="flex flex-col divide-y divide-line/60 overflow-hidden rounded-2xl bg-card shadow-card">
 		<button type="button" class={rowClass} onclick={showMnemonic}>
-			{i18n.t('settings.showMnemonic')}<span class="text-accent" aria-hidden="true">›</span>
+			{i18n.t('settings.showMnemonic')}{@render chevron()}
 		</button>
 		<button type="button" class={rowClass} onclick={() => close('restore')}>
-			{i18n.t('settings.restoreOther')}<span class="text-accent" aria-hidden="true">›</span>
+			{i18n.t('settings.restoreOther')}{@render chevron()}
 		</button>
 	</div>
 
-	<Button variant="ghost" onclick={() => close()}>{i18n.t('common.close')}</Button>
+	<div class="flex flex-col gap-2">
+		<Button variant="danger" onclick={deleteWallet}>{i18n.t('settings.deleteWallet')}</Button>
+		<Button variant="ghost" onclick={() => close()}>{i18n.t('common.close')}</Button>
+	</div>
 
-	<Button variant="danger" onclick={deleteWallet}>{i18n.t('settings.deleteWallet')}</Button>
-
-	<div class="num flex flex-col items-center gap-1 text-sm tracking-normal text-muted">
-		<button type="button" class="inline-flex min-h-11 items-center underline" aria-expanded={versionOpen} onclick={() => (versionOpen = !versionOpen)}>
+	<div class="num flex flex-col items-center gap-0.5 text-sm tracking-normal text-muted">
+		<button type="button" class={linkClass} aria-expanded={versionOpen} onclick={() => (versionOpen = !versionOpen)}>
 			{i18n.t('settings.version')} v{__APP_VERSION__} · {__APP_COMMIT__}
 		</button>
 		{#if versionOpen}
-			<a class="inline-flex min-h-11 items-center underline" href={COMMIT_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.versionCommit')}</a>
-			<a class="inline-flex min-h-11 items-center underline" href={RELEASE_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.versionRelease')}</a>
-			<a class="inline-flex min-h-11 items-center underline" href={VERIFY_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.versionVerify')}</a>
+			<a class={linkClass} href={COMMIT_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.versionCommit')}</a>
+			<a class={linkClass} href={RELEASE_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.versionRelease')}</a>
+			<a class={linkClass} href={VERIFY_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.versionVerify')}</a>
 		{/if}
-		<a class="inline-flex min-h-11 items-center underline" href={SOURCE_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.source')}</a>
+		<a class={linkClass} href={SOURCE_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.source')}</a>
 	</div>
 </div>
