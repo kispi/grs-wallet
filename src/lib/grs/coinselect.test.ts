@@ -166,4 +166,43 @@ describe('selectCoins', () => {
 		).inputs.map((u) => u.kind));
 		expect(kinds.size).toBe(4);
 	});
+
+	it('never undercounts vsize with worst-case (high-R, low-S) signatures for 1-6 inputs of each type', () => {
+		let tooLong = 0;
+		let worstCaseSeen = 0; // 72-byte signatures: high-R, the size INPUT_VSIZE is built for
+		for (const kind of ACCOUNT_KINDS) {
+			for (let count = 1; count <= 6; count++) {
+				for (let round = 0; round < 12; round++) {
+					const utxos = Array.from({ length: count }, (_, i) => utxo(400_000n + BigInt(round * 97 + i), kind, i + round));
+					const r = run(utxos, 'max');
+					const tx: Tx = {
+						version: 2,
+						locktime: 0,
+						ins: r.inputs.map((u) => ({
+							txid: u.txid,
+							vout: u.vout,
+							sequence: 0xfffffffe,
+							scriptSig: new Uint8Array(0),
+							witness: []
+						})),
+						outs: r.outputs
+					};
+					const prevouts = r.inputs.map((u) => ({ value: u.value, script: u.script }));
+					r.inputs.forEach((u, i) =>
+						signInput(tx, i, u.kind, derivePrivateKey(seed, u.kind, u.chain, u.index), prevouts)
+					);
+					// feeRate 1 means fee == estimated vsize
+					expect(BigInt(vsize(tx))).toBeLessThanOrEqual(r.fee);
+					for (const i of tx.ins) {
+						const sig = i.witness[0] ?? i.scriptSig.slice(1);
+						const len = kind === 'p2pkh' ? i.scriptSig[0] : sig.length;
+						if (len === 72) worstCaseSeen++;
+						if (len > 72) tooLong++;
+					}
+				}
+			}
+		}
+		expect(tooLong).toBe(0);
+		expect(worstCaseSeen).toBeGreaterThan(20); // the sample really contains the largest signatures
+	});
 });

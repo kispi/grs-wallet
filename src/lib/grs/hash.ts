@@ -18,6 +18,13 @@ export function groestlChecksum(payload: Uint8Array): Uint8Array {
 	return groestl256(groestl512(payload)).slice(0, 4);
 }
 
+/** Block hash of an 80-byte header: groestl256(groestl512(header)), shown byte-reversed like a txid. */
+export function blockHash(header: Uint8Array): string {
+	let s = '';
+	for (const b of groestl256(groestl512(header)).reverse()) s += b.toString(16).padStart(2, '0');
+	return s;
+}
+
 /** BIP340 tagged hash: sha256(sha256(tag) || sha256(tag) || msgs...). */
 export function taggedHash(tag: string, ...msgs: Uint8Array[]): Uint8Array {
 	const t = nobleSha256(utf8ToBytes(tag));

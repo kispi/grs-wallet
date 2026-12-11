@@ -29,6 +29,8 @@ export interface ChainBackend {
 	getTransaction(txid: string): Promise<Uint8Array>;
 	/** Block timestamp: uint32 LE at offset 68 of the 80-byte header. */
 	getBlockTime(height: number): Promise<number>;
+	/** Hash of the block at `height`, computed locally from the server's 80-byte header. */
+	getBlockHash(height: number): Promise<string>;
 	/** Throws backend.rejected (detail = server message) if the network refuses the transaction. */
 	broadcast(raw: Uint8Array): Promise<string>;
 	/** sat/vB, rounded up, at least 1. */

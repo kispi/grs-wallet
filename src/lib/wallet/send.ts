@@ -1,4 +1,5 @@
-import { decodeAddress } from '../grs/address.js';
+import { AddressError, decodeAddress } from '../grs/address.js';
+import { TAPROOT_SEND } from '../grs/params.js';
 import { SendError, selectCoins, type Utxo } from '../grs/coinselect.js';
 import { derivePrivateKey, deriveOutput, type AccountKind } from '../grs/keys.js';
 import { signInput, verifyInput, type Prevout } from '../grs/sign.js';
@@ -18,6 +19,8 @@ export interface Draft {
 
 export const MIN_FEE_RATE = 1;
 export const MAX_FEE_RATE = 1000;
+/** Ceiling for a fee rate the server picked (relay fee); the person's own rate may go up to MAX_FEE_RATE. */
+export const MAX_DEFAULT_FEE_RATE = 20;
 
 /** Below the floor is raised to it; non-finite or above the ceiling (a fat-finger guard) is refused. */
 export function normalizeFeeRate(rate: number): number {
@@ -34,7 +37,9 @@ export function buildDraft(args: {
 }): Draft {
 	const { snapshot, xpubs, destination, amount } = args;
 	const feeRate = normalizeFeeRate(args.feeRate);
-	const script = decodeAddress(destination).script;
+	const decoded = decodeAddress(destination);
+	if (decoded.type === 'p2tr' && !TAPROOT_SEND) throw new AddressError('address.taprootSend');
+	const script = decoded.script;
 	const changeScript = deriveOutput(xpubs.p2wpkh, 'p2wpkh', 1, snapshot.nextIndex.p2wpkh.change).script;
 	const sel = selectCoins({ utxos: snapshot.utxos, destination: script, amount, feeRate, changeScript });
 	const tx: Tx = {
@@ -42,7 +47,7 @@ export function buildDraft(args: {
 		ins: sel.inputs.map((u) => ({
 			txid: u.txid,
 			vout: u.vout,
-			sequence: 0xfffffffd, // opts in to replacement
+			sequence: 0xfffffffe, // locktime stays enabled, replacement is not signalled (no RBF)
 			scriptSig: new Uint8Array(0),
 			witness: []
 		})),

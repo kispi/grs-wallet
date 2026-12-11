@@ -88,7 +88,7 @@ const push = (data: Uint8Array): Uint8Array => {
 	return concatBytes(Uint8Array.of(data.length), data);
 };
 
-function ecdsaSign(hash: Uint8Array, privateKey: Uint8Array): Uint8Array {
+export function ecdsaSign(hash: Uint8Array, privateKey: Uint8Array): Uint8Array {
 	const der = secp256k1.sign(hash, privateKey, { prehash: false, lowS: true, format: 'der' });
 	return concatBytes(der, Uint8Array.of(SIGHASH_ALL));
 }

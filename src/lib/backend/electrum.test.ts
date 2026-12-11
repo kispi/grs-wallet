@@ -1,13 +1,17 @@
 import { createHash } from 'node:crypto';
+import { Block } from 'groestlcoinjs-lib';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sha256 } from '../grs/hash.js';
-import { createElectrumBackend } from './electrum.js';
+import { createElectrumBackend, MAX_FRAME_CHARS, MAX_ROWS } from './electrum.js';
 import { BackendError, type ChainBackend, type ConnectionStatus } from './types.js';
 
 const fixtures = JSON.parse(
 	readFileSync(new URL('../../../tests/fixtures/mainnet.json', import.meta.url), 'utf8')
 ) as { txs: Record<string, { txid: string; raw: string }> };
+// Header of Groestlcoin mainnet block 0 (public chain data).
+const GENESIS_HEADER_HEX =
+	'700000000000000000000000000000000000000000000000000000000000000000000000bb2866aaca46c4428ad08b57bc9d1493abaf64724b6c3052a7c8f958df68e93ced3d2b53ffff0f1e835b0300';
 const fx = fixtures.txs.p2wpkh;
 const other = fixtures.txs.p2pkh;
 
@@ -212,6 +216,28 @@ describe('requests', () => {
 		await flush();
 		sock.reply('blockchain.block.header', '00'.repeat(79));
 		await assertion;
+		b.close();
+	});
+
+	it('getBlockHash hashes the 80-byte header with Groestl and matches groestlcoinjs-lib', async () => {
+		const { b, sock } = await connected();
+		const p = b.getBlockHash(0);
+		await flush();
+		expect(sock.last('blockchain.block.header').params).toEqual([0]);
+		sock.reply('blockchain.block.header', GENESIS_HEADER_HEX);
+		const got = await p;
+		expect(got).toBe(Block.fromHex(GENESIS_HEADER_HEX).getId());
+		expect(got).toBe('00000ac5927c594d49cc0bdb81759d0da8297eb614683d3acb62f0703b639023');
+		b.close();
+	});
+
+	it('getBlockHash rejects a header that is not 80 bytes', async () => {
+		const { b, sock } = await connected();
+		const p = b.getBlockHash(0);
+		await flush();
+		const a = expect(p).rejects.toMatchObject({ code: 'backend.badData' });
+		sock.reply('blockchain.block.header', 'aa'.repeat(79));
+		await a;
 		b.close();
 	});
 
@@ -501,6 +527,51 @@ describe('robustness', () => {
 		sock.push({ id: 99999, result: 1 });
 		sock.reply('blockchain.relayfee', 0.00001);
 		expect(await p).toBe(1);
+		b.close();
+	});
+
+	it('fails the request, and stays alive, when a frame is larger than the cap', async () => {
+		const { b, sock } = await connected();
+		const p = b.getBlockTime(5);
+		await flush();
+		const id = sock.last('blockchain.block.header').id;
+		const huge = `{"jsonrpc":"2.0","id":${id},"result":"${'0'.repeat(MAX_FRAME_CHARS + 1)}"}`;
+		const assertion = expect(p).rejects.toMatchObject({ code: 'backend.badData' });
+		sock.push(huge);
+		await assertion;
+		const q = b.relayFeeRate();
+		await flush();
+		sock.reply('blockchain.relayfee', 0.00001);
+		expect(await q).toBe(1);
+		b.close();
+	});
+
+	it('ignores an oversized frame that cannot be matched to a request', async () => {
+		const { b, sock } = await connected();
+		sock.push(`[${'1,'.repeat(MAX_FRAME_CHARS)}1]`);
+		const p = b.relayFeeRate();
+		await flush();
+		sock.reply('blockchain.relayfee', 0.00001);
+		expect(await p).toBe(1);
+		b.close();
+	});
+
+	it('rejects a history or unspent list with more rows than the cap', async () => {
+		const { b, sock } = await connected();
+		const rows = (n: number, f: (i: number) => object) => Array.from({ length: n }, (_, i) => f(i));
+		const h = b.getHistory(Uint8Array.of(1));
+		await flush();
+		const a1 = expect(h).rejects.toMatchObject({ code: 'backend.badData' });
+		sock.reply('blockchain.scripthash.get_history', rows(MAX_ROWS + 1, () => ({ tx_hash: 'aa'.repeat(32), height: 1 })));
+		await a1;
+		const u = b.listUnspent(Uint8Array.of(1));
+		await flush();
+		const a2 = expect(u).rejects.toMatchObject({ code: 'backend.badData' });
+		sock.reply(
+			'blockchain.scripthash.listunspent',
+			rows(MAX_ROWS + 1, () => ({ tx_hash: 'aa'.repeat(32), tx_pos: 0, height: 1, value: 1 }))
+		);
+		await a2;
 		b.close();
 	});
 

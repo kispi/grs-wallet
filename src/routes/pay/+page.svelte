@@ -11,8 +11,9 @@
 	// still sees the full address and amount and types the password. Nothing is sent from here.
 	onMount(() => {
 		settings.load(); // the error toast below should speak the saved language
-		const payment = readPayHash(location.hash.replace(/^#\/pay(?=#)/, ''));
-		if (!payment || !stashPayment(payment)) toast.error(i18n.t('errors.address.invalid'));
+		let message = i18n.t('errors.address.invalid');
+		const payment = readPayHash(location.hash.replace(/^#\/pay(?=#)/, ''), (e) => (message = i18n.error(e)));
+		if (!payment || !stashPayment(payment)) toast.error(message);
 		// `resolve` keeps this working in the single-file build, which routes by hash (`#/`).
 		void goto(resolve('/'), { replaceState: true });
 	});

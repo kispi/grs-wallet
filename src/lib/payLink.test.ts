@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { accountXpub, deriveOutput, mnemonicToSeed } from './grs/keys.js';
 import { readPayHash, stashPayment, takePayment } from './payLink.js';
 
 // m/84'/17'/0'/0/0 of the public BIP39 test mnemonic ("abandon ... about").
@@ -13,6 +14,16 @@ function fakeStore(initial: Record<string, string> = {}) {
 		removeItem: (k: string) => void data.delete(k)
 	};
 }
+
+describe('readPayHash error callback', () => {
+	it('reports why a link was refused, e.g. a taproot destination', () => {
+		const seed = mnemonicToSeed('abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about');
+		const tr = deriveOutput(accountXpub(seed, 'p2tr'), 'p2tr', 0, 0).address;
+		const errors: unknown[] = [];
+		expect(readPayHash(`#groestlcoin:${tr}`, (e) => errors.push(e))).toBeNull();
+		expect(errors).toEqual([expect.objectContaining({ code: 'address.taprootSend' })]);
+	});
+});
 
 describe('readPayHash', () => {
 	it('reads an address with and without an amount', () => {

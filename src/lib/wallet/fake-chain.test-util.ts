@@ -1,5 +1,6 @@
 // Test-only: a small in-memory chain model behind the ChainBackend interface. Never import from app code.
 import { BackendError, type ChainBackend, type ConnectionStatus } from '../backend/types.js';
+import { GENESIS_HASH } from '../grs/params.js';
 import { ACCOUNT_KINDS, accountXpub, deriveOutput, mnemonicToSeed, type AccountKind } from '../grs/keys.js';
 import { parseTx, serializeTx, txid, type Tx } from '../grs/tx.js';
 
@@ -53,7 +54,7 @@ export class FakeChain implements ChainBackend {
 			ins: spec.ins.map((i) => ({
 				txid: i.txid,
 				vout: i.vout,
-				sequence: 0xfffffffd,
+				sequence: 0xfffffffe,
 				scriptSig: new Uint8Array(0),
 				witness: []
 			})),
@@ -132,6 +133,11 @@ export class FakeChain implements ChainBackend {
 	async getBlockTime(height: number): Promise<number> {
 		await this.tick();
 		return 1_600_000_000 + height;
+	}
+
+	async getBlockHash(): Promise<string> {
+		await this.tick();
+		return GENESIS_HASH;
 	}
 
 	async broadcast(raw: Uint8Array): Promise<string> {

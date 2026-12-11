@@ -122,10 +122,10 @@ describe('address case handling', () => {
 		expect(() => parsePaymentText(`groestlcoin:${mixed}`)).toThrow(AddressError);
 	});
 
-	it('round-trips a p2tr address', () => {
+	it('refuses a p2tr address while sending to taproot is off, in every form', () => {
 		const tr = deriveAddr('p2tr');
 		expect(tr.startsWith('grs1p')).toBe(true);
-		expect(parsePaymentText(tr)).toEqual({ address: tr });
-		expect(parsePaymentText(buildShareLink('https://x.example', tr, 5n))).toEqual({ address: tr, amount: 5n });
+		for (const text of [tr, tr.toUpperCase(), `groestlcoin:${tr}?amount=1`, buildShareLink('https://x.example', tr, 5n)])
+			expect(() => parsePaymentText(text)).toThrow(expect.objectContaining({ code: 'address.taprootSend' }));
 	});
 });

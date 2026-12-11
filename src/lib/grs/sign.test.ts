@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { deriveOutput, derivePrivateKey, mnemonicToSeed, accountXpub, ACCOUNT_KINDS, type AccountKind } from './keys.js';
 import { p2wpkhScript } from './address.js';
 import {
+	ecdsaSign,
 	sighashLegacy,
 	sighashTaproot,
 	sighashWitnessV0,
@@ -77,7 +78,7 @@ describe('sign / verify round trip', () => {
 		ins: keys.map((_, i) => ({
 			txid: (i + 1).toString(16).padStart(2, '0').repeat(32),
 			vout: i,
-			sequence: 0xfffffffd,
+			sequence: 0xfffffffe,
 			scriptSig: new Uint8Array(0),
 			witness: []
 		})),
@@ -204,5 +205,24 @@ describe('sign / verify round trip', () => {
 			const p = prevouts.map((x, n) => (n === i ? { ...x, value: x.value + 1n } : x));
 			expect(verifyInput(tx, i, p)).toBe(false);
 		}
+	});
+});
+
+describe('ECDSA signature size', () => {
+	const priv = derivePrivateKey(mnemonicToSeed('abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'), 'p2wpkh', 0, 0);
+	const hashes = Array.from({ length: 300 }, (_, i) => sha256(Uint8Array.of(i, i >> 8)));
+
+	// coinselect's INPUT_VSIZE assumes a 72-byte signature (DER + sighash byte). Low-S keeps S at 32 bytes, so only
+	// R can reach 33 bytes, which makes 72 the worst case; a 73-byte signature would make the vsize estimate too low.
+	it('never exceeds 72 bytes including the sighash byte, and the high-R worst case occurs', () => {
+		const pub = secp256k1.getPublicKey(priv, true);
+		const sizes = new Set<number>();
+		for (const h of hashes) {
+			const sig = ecdsaSign(h, priv);
+			sizes.add(sig.length);
+			expect(secp256k1.verify(sig.slice(0, -1), h, pub, { prehash: false, lowS: true, format: 'der' })).toBe(true);
+		}
+		expect(Math.max(...sizes)).toBe(72);
+		expect(Math.min(...sizes)).toBeGreaterThanOrEqual(68);
 	});
 });

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+	feeWarnings,
 	createPreparer,
 	entryStep,
 	isSyncing,
@@ -137,6 +138,22 @@ describe('validateSendForm', () => {
 	it('reports every problem at once', () => {
 		const r = validateSendForm({ addressText: 'x', amountText: '0', isMax: false, feeRateText: '0' });
 		expect(Object.keys(r.errors).sort()).toEqual(['address', 'amount', 'feeRate']);
+	});
+});
+
+describe('feeWarnings', () => {
+	it('is quiet for an ordinary fee', () => {
+		expect(feeWarnings({ amount: 1_000_000n, fee: 141n, feeRate: undefined })).toEqual([]);
+		expect(feeWarnings({ amount: 1_000_000n, fee: 100_000n, feeRate: 20 })).toEqual([]); // exactly 10%, exactly the cap
+	});
+	it('warns when the fee is more than 10% of the amount', () => {
+		expect(feeWarnings({ amount: 1_000_000n, fee: 100_001n, feeRate: undefined })).toEqual(['send.warn.feeShare']);
+	});
+	it('warns when the fee rate the person typed is above the default cap', () => {
+		expect(feeWarnings({ amount: 1_000_000_000n, fee: 3_000n, feeRate: 21 })).toEqual(['send.warn.feeRate']);
+	});
+	it('can warn about both', () => {
+		expect(feeWarnings({ amount: 1_000n, fee: 900n, feeRate: 500 })).toEqual(['send.warn.feeShare', 'send.warn.feeRate']);
 	});
 });
 
@@ -282,5 +299,10 @@ describe('isSyncing', () => {
 		expect(isSyncing({ synced: false, connection: 'connected' })).toBe(true);
 		expect(isSyncing({ synced: false, connection: 'offline' })).toBe(false);
 		expect(isSyncing({ synced: true, connection: 'connected' })).toBe(false);
+	});
+
+	it('is not syncing once the sync failed: that is an error with a retry, not a wait', () => {
+		expect(isSyncing({ synced: false, connection: 'connected', syncError: new Error('x') })).toBe(false);
+		expect(isSyncing({ synced: false, connection: 'connecting', syncError: null })).toBe(true);
 	});
 });

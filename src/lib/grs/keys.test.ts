@@ -50,9 +50,9 @@ const POSITIONS: [0 | 1, number][] = [
 describe('kinds', () => {
 	it('lists kinds in order, receive excludes p2pkh', () => {
 		expect(ACCOUNT_KINDS).toEqual(['p2wpkh', 'p2tr', 'p2sh-p2wpkh', 'p2pkh']);
-		expect(RECEIVE_KINDS).toEqual(
-			TAPROOT_RECEIVE ? ['p2wpkh', 'p2tr', 'p2sh-p2wpkh'] : ['p2wpkh', 'p2sh-p2wpkh']
-		);
+		// Literal on purpose: flipping TAPROOT_RECEIVE must be a conscious change that also updates this test.
+		expect(TAPROOT_RECEIVE).toBe(false);
+		expect(RECEIVE_KINDS).toEqual(['p2wpkh', 'p2sh-p2wpkh']);
 	});
 });
 

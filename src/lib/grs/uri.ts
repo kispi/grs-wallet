@@ -1,5 +1,6 @@
 import { AddressError, decodeAddress, encodeAddress } from './address.js';
 import { formatAmount, parseAmount } from './amount.js';
+import { TAPROOT_SEND } from './params.js';
 
 const SCHEME = 'groestlcoin:';
 
@@ -28,7 +29,7 @@ function fragmentOfShareLink(text: string): string {
 
 /**
  * Accepts a bare address, a groestlcoin: URI, or a share link (`https://…/pay#groestlcoin:…`).
- * Throws AddressError for an invalid address, any other `#`, a repeated amount, or an unknown `req-` parameter;
+ * Throws AddressError for an invalid address (or a p2tr one while TAPROOT_SEND is off), any other `#`, a repeated amount, or an unknown `req-` parameter;
  * an unparsable amount is dropped, not an error.
  */
 export function parsePaymentText(text: string): { address: string; amount?: bigint } {
@@ -43,7 +44,9 @@ export function parsePaymentText(text: string): { address: string; amount?: bigi
 	const q = body.indexOf('?');
 	const addressText = q >= 0 ? body.slice(0, q) : body;
 	// Normalizes case (QR codes upper-case bech32) so callers always get the canonical form.
-	const address = encodeAddress(decodeAddress(addressText).script);
+	const decoded = decodeAddress(addressText);
+	if (decoded.type === 'p2tr' && !TAPROOT_SEND) throw new AddressError('address.taprootSend');
+	const address = encodeAddress(decoded.script);
 
 	let amount: bigint | null = null;
 	if (q >= 0) {

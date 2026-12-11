@@ -10,7 +10,7 @@ export interface Payment {
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /** The payment inside a `/pay#groestlcoin:…` fragment, or null when it is missing or invalid. */
-export function readPayHash(hash: string): Payment | null {
+export function readPayHash(hash: string, onInvalid?: (error: unknown) => void): Payment | null {
 	let text = hash.replace(/^#/, '');
 	try {
 		text = decodeURIComponent(text);
@@ -20,7 +20,8 @@ export function readPayHash(hash: string): Payment | null {
 	if (!text.toLowerCase().startsWith('groestlcoin:')) return null;
 	try {
 		return parsePaymentText(text);
-	} catch {
+	} catch (e) {
+		onInvalid?.(e);
 		return null;
 	}
 }

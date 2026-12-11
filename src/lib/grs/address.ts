@@ -8,7 +8,9 @@ export type AddressErrorCode =
 	| 'address.invalid'
 	| 'address.checksum'
 	| 'address.network'
-	| 'address.witnessVersion';
+	| 'address.witnessVersion'
+	/** A valid p2tr address that this wallet does not send to (see TAPROOT_SEND). */
+	| 'address.taprootSend';
 
 export class AddressError extends Error {
 	code: AddressErrorCode;

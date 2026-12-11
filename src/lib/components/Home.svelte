@@ -41,6 +41,9 @@
 				{i18n.t('home.connecting')}
 			{:else if wallet.connection === 'offline'}
 				{i18n.t('home.offline')}
+			{:else if wallet.syncError}
+				{i18n.t('home.syncFailed')}
+				<button type="button" class="inline-flex min-h-11 items-center px-2 font-medium text-accent underline" onclick={() => void wallet.refresh().catch(() => {})}>{i18n.t('common.retry')}</button>
 			{/if}
 		</p>
 		<button

@@ -2,6 +2,7 @@
 export const en = {
 	'app.name': 'GRS Wallet',
 	'common.ok': 'OK',
+	'common.retry': 'Retry',
 	'common.cancel': 'Cancel',
 	'common.copy': 'Copy',
 	'common.copied': 'Copied',
@@ -24,6 +25,7 @@ export const en = {
 	'home.send': 'Send',
 	'home.historyEmpty': 'No transactions yet. Tap Receive to get started.',
 	'home.pending': 'Waiting for confirmation',
+	'home.syncFailed': 'Could not update. Try again.',
 	'home.connecting': 'Connecting…',
 	'home.offline': 'No connection. Showing the last saved data.',
 	'pwa.updateReady': 'A new version is ready',
@@ -69,6 +71,8 @@ export const en = {
 	'send.feeSlow': 'Slow',
 	'send.feeNormal': 'Normal',
 	'send.feeFast': 'Fast',
+	'send.warn.feeShare': 'The network fee is more than a tenth of the amount you are sending. Check it before you continue.',
+	'send.warn.feeRate': 'The fee rate is much higher than usual. Check the network fee before you continue.',
 	'send.total': 'Total',
 	'send.review': 'Check before sending',
 	'send.confirm': 'Send now',
@@ -81,6 +85,7 @@ export const en = {
 	'send.advanced': 'Advanced',
 	'send.feeRate': 'Fee rate (sat/vB)',
 	'send.preparing': 'Checking…',
+	'send.syncFailed': 'Could not sync your wallet.',
 	'send.syncing': 'Syncing your wallet…',
 	'send.notConnected': 'Not connected to the network yet. Please wait a moment.',
 
@@ -154,6 +159,7 @@ export const en = {
 	'errors.address.invalid': 'This is not a valid address',
 	'errors.address.checksum': 'The address has a typo. Check it again.',
 	'errors.address.network': 'This address is for another coin',
+	'errors.address.taprootSend': 'This address type is not supported for sending yet',
 	'errors.address.witnessVersion': 'This address type is not supported',
 	'errors.mnemonic.wordCount': 'Enter 12, 15, 18, 21 or 24 words',
 	'errors.mnemonic.unknownWord': 'One of the words is not on the list. Check the spelling.',
@@ -176,6 +182,7 @@ export const en = {
 	'errors.storage.unavailable': 'Cannot save on this device. Turn off private browsing and try again.',
 	'errors.wallet.corrupt': "The saved wallet on this device can't be read. You can restore it with your recovery words.",
 	'errors.settings.serverUrl': 'The server address must start with wss://',
+	'errors.settings.serverWrongNetwork': 'This server is not on the Groestlcoin network. Nothing was changed.',
 	'errors.settings.serverUnreachable': 'Could not connect to this server. Nothing was changed.'
 } as const;
 

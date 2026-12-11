@@ -41,6 +41,7 @@
 			const result = await saveServer(serverText, { probe: probeServer, apply, alive: () => alive });
 			if (result === 'invalid') serverError = i18n.error('settings.serverUrl');
 			else if (result === 'unreachable') serverError = i18n.error('settings.serverUnreachable');
+			else if (result === 'wrongNetwork') serverError = i18n.error('settings.serverWrongNetwork');
 		} finally {
 			checking = false;
 		}

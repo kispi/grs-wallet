@@ -20,7 +20,7 @@ import {
 	type DiscoverCache,
 	type Snapshot
 } from './discover.js';
-import { buildDraft, checkDraft, cloneDraft, MAX_FEE_RATE, signDraft, type Draft } from './send.js';
+import { buildDraft, checkDraft, cloneDraft, MAX_DEFAULT_FEE_RATE, MAX_FEE_RATE, signDraft, type Draft } from './send.js';
 
 const SEND_LOCK = 'grs-wallet-send';
 
@@ -61,6 +61,8 @@ class Wallet {
 	#localLock = false;
 	/** True once a discover has completed in this session; a snapshot loaded from storage is display-only. */
 	#synced = $state(false);
+	/** Why the latest refresh failed (null while none has, or after one worked). Lets the screens offer a retry. */
+	#syncError = $state.raw<unknown>(null);
 	/** Outpoints this session has spent (or may have): hidden from the snapshot until a refresh shows the spend. */
 	#spent = new Set<string>();
 
@@ -80,6 +82,9 @@ class Wallet {
 	/** True once a sync has completed in this session (a snapshot restored from storage does not count). */
 	get synced() {
 		return this.#synced;
+	}
+	get syncError() {
+		return this.#syncError;
 	}
 	/** Whether an earlier payment was left unresolved. Wiping or replacing the wallet makes this device forget it. */
 	async hasPendingSend(): Promise<boolean> {
@@ -127,6 +132,7 @@ class Wallet {
 		const replace = async () => {
 			this.#generation++;
 			this.#synced = false;
+			this.#syncError = null;
 			this.#backend?.close();
 			this.#backend = null;
 			// Replace in an order where a crash can never leave new xpubs beside an old vault (or the reverse): the old
@@ -165,6 +171,8 @@ class Wallet {
 		if (feeRate === undefined) {
 			feeRate = await backend.relayFeeRate();
 			if (!Number.isFinite(feeRate) || feeRate > MAX_FEE_RATE) throw new BackendError('backend.badData', 'fee rate');
+			// What the server calls normal is only a default: a hostile one must not be able to make it expensive.
+			feeRate = Math.min(feeRate, MAX_DEFAULT_FEE_RATE);
 		}
 		const draft = buildDraft({
 			snapshot: this.#snapshot,
@@ -213,6 +221,7 @@ class Wallet {
 				throw e;
 			}
 			this.#synced = false;
+			this.#syncError = null;
 			this.#backend?.close();
 			this.#backend = null;
 			this.#vault = null;
@@ -230,6 +239,7 @@ class Wallet {
 		// Nothing the old server said may count: a refresh still running on it is dropped, and sending waits for the new one.
 		this.#generation++;
 		this.#synced = false;
+		this.#syncError = null;
 		this.#cache = newDiscoverCache();
 		this.#startBackend();
 		void this.refresh().catch(() => {});
@@ -252,7 +262,10 @@ class Wallet {
 					failed = false;
 				} catch (e) {
 					// A refresh cut off by a reconnect or wipe is not this run's error: the rerun covers it.
-					if (generation === this.#generation && !this.#refreshAgain) throw e;
+					if (generation === this.#generation && !this.#refreshAgain) {
+						this.#syncError = e;
+						throw e;
+					}
 					failure = e;
 					failed = true;
 				}
@@ -289,6 +302,7 @@ class Wallet {
 		this.#releaseSpent(snap);
 		this.#snapshot = this.#withoutSpent(snap);
 		this.#synced = true;
+		this.#syncError = null;
 		await this.#persistSnapshot();
 	}
 
@@ -339,10 +353,16 @@ class Wallet {
 		checkDraft(draft, draft.inputs.map((u) => prevTxs.get(u.txid)!.outs[u.vout]), changeScript);
 
 		const mnemonic = await decryptMnemonic(this.#vault, password);
+		// Another tab may have spent these coins since this tab last synced. It cannot be sending now (we hold the
+		// lock), so asking the server about exactly these coins settles it before anything is signed.
+		await this.#requireStillUnspent(backend, draft);
+		if (await storage.get('pendingBroadcast')) throw new SendError('send.inProgress');
 		const seed = mnemonicToSeed(mnemonic);
 		let raw: Uint8Array;
 		try {
-			if (accountXpub(seed, 'p2wpkh') !== xpubs.p2wpkh) throw new SendError('send.signFailed');
+			// Every stored account key must belong to this seed: receive addresses are shown from them, and a wrong one
+			// would display an address the mnemonic does not control.
+			if (ACCOUNT_KINDS.some((k) => accountXpub(seed, k) !== xpubs[k])) throw new SendError('send.signFailed');
 			raw = signDraft(draft, seed, prevTxs);
 		} finally {
 			seed.fill(0);
@@ -368,6 +388,19 @@ class Wallet {
 		if (answered.toLowerCase() !== id) throw new BackendError('backend.badData', 'broadcast txid'); // record kept
 		await storage.delete('pendingBroadcast');
 		return id;
+	}
+
+	/** Throws send.stale unless the server still lists every input of the draft as unspent. */
+	async #requireStillUnspent(backend: ChainBackend, draft: Draft): Promise<void> {
+		const byScript = new Map<string, Uint8Array>();
+		for (const u of draft.inputs) byScript.set(bytesToHex(u.script), u.script);
+		const unspent = new Set<string>();
+		for (const script of byScript.values())
+			for (const u of await backend.listUnspent(script)) unspent.add(`${u.txid.toLowerCase()}:${u.vout}`);
+		if (draft.inputs.some((u) => !unspent.has(`${u.txid}:${u.vout}`))) {
+			void this.refresh().catch(() => {}); // pick up whatever spent them
+			throw new SendError('send.stale');
+		}
 	}
 
 	async #markSpent(outpoints: string[]): Promise<void> {

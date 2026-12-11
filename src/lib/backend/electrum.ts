@@ -1,4 +1,4 @@
-import { sha256 } from '../grs/hash.js';
+import { blockHash, sha256 } from '../grs/hash.js';
 import { parseTx, txid as txidOf } from '../grs/tx.js';
 import { BackendError, type ChainBackend, type ConnectionStatus } from './types.js';
 
@@ -13,6 +13,10 @@ const HEADER_LENGTH = 80;
 const STABLE_AFTER_MS = 30_000;
 const MAX_RELAY_FEE_SAT_VB = 1_000;
 const MAX_DETAIL_LENGTH = 200;
+/** Largest frame (in characters) that is parsed at all; a hostile server must not be able to stall the device. */
+export const MAX_FRAME_CHARS = 4_000_000;
+/** Most rows accepted in one list answer (history, unspent). */
+export const MAX_ROWS = 10_000;
 
 interface Pending {
 	method: string;
@@ -58,6 +62,7 @@ const isTxid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-fA-
 
 function asArray(v: unknown): unknown[] {
 	if (!Array.isArray(v)) throw bad('expected array');
+	if (v.length > MAX_ROWS) throw bad('too many rows');
 	return v;
 }
 
@@ -136,6 +141,17 @@ export function createElectrumBackend(
 
 	function handleFrame(s: WebSocket, data: unknown) {
 		if (s !== sock || typeof data !== 'string') return;
+		if (data.length > MAX_FRAME_CHARS) {
+			// Never parsed. If the request it answers can be identified cheaply, fail that request now.
+			const id = /"id"\s*:\s*(\d{1,15})\b/.exec(data.slice(0, 200) + data.slice(-200))?.[1];
+			const p = id === undefined ? undefined : pending.get(Number(id));
+			if (p) {
+				clearTimeout(p.timer);
+				pending.delete(Number(id));
+				p.reject(bad('response too large'));
+			}
+			return;
+		}
 		let msg: unknown;
 		try {
 			msg = JSON.parse(data);
@@ -325,6 +341,12 @@ export function createElectrumBackend(
 				HEADER_TIME_OFFSET,
 				true
 			);
+		},
+
+		async getBlockHash(height) {
+			const header = fromHex(await request('blockchain.block.header', [height]));
+			if (header.length !== HEADER_LENGTH) throw bad('header length');
+			return blockHash(header);
 		},
 
 		async broadcast(raw) {

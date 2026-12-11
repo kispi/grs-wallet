@@ -14,6 +14,7 @@
 	import { groupAddress } from './groupAddress.js';
 	import {
 		createPreparer,
+		feeWarnings,
 		entryStep,
 		isSyncing,
 		keyFromEvent,
@@ -89,9 +90,13 @@
 	const form = $derived(validateSendForm({ addressText: address, amountText, isMax, feeRateText }));
 	const connected = $derived(wallet.connection === 'connected');
 	const syncing = $derived(isSyncing(wallet));
+	/** The first sync of this session failed while the connection is fine: say so and offer a retry. */
+	const syncFailed = $derived(!wallet.synced && wallet.connection === 'connected' && !!wallet.syncError);
+	const retrySync = () => void wallet.refresh().catch(() => {});
 	const canNext = $derived(draft !== null && connected && !preparing);
 	/** Zero or empty is just "not typed yet"; only a real but unusable number is an error. */
 	const amountError = $derived(form.errors.amount && /[1-9]/.test(amountText) ? i18n.error(form.errors.amount) : '');
+	const warnings = $derived(draft ? feeWarnings({ amount: draft.amount, fee: draft.fee, feeRate: form.feeRate }) : []);
 	const shownAmount = $derived(isMax ? (draft ? i18n.amount(draft.amount) : '…') : amountText || '0');
 	const available = $derived(i18n.amount(wallet.snapshot?.confirmed ?? 0n));
 
@@ -337,6 +342,9 @@
 			<p class="text-base text-muted max-[700px]:text-sm" role="status">
 				{#if draft}
 					{i18n.t('send.feeApprox', { fee: i18n.amount(draft.fee) })}
+				{:else if syncFailed}
+					{i18n.t('send.syncFailed')}
+					<button type="button" class="ml-1 inline-flex min-h-11 items-center px-2 font-medium text-accent underline" onclick={retrySync}>{i18n.t('common.retry')}</button>
 				{:else if syncing}
 					{i18n.t('send.syncing')}
 				{:else if preparing}
@@ -408,6 +416,10 @@
 				<dd class="text-lg font-semibold tabular-nums" data-testid="total">{i18n.amount(draft.total)} GRS</dd>
 			</div>
 		</dl>
+
+		{#each warnings as w (w)}
+			<p class="rounded-2xl border border-warning p-3 text-base font-medium text-warning" role="alert" data-testid="fee-warning">{i18n.t(w)}</p>
+		{/each}
 
 		<p class="min-h-6 text-base text-danger" role="alert">{sendError}</p>
 

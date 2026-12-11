@@ -1,7 +1,7 @@
 import { formatAmount, parseAmount } from '#lib/grs/amount.js';
 import { parsePaymentText } from '#lib/grs/uri.js';
 import type { ConnectionStatus } from '#lib/backend/types.js';
-import { MAX_FEE_RATE, MIN_FEE_RATE } from '#lib/wallet/send.js';
+import { MAX_DEFAULT_FEE_RATE, MAX_FEE_RATE, MIN_FEE_RATE } from '#lib/wallet/send.js';
 
 export type SendStep = 'recipient' | 'amount' | 'confirm';
 
@@ -72,6 +72,19 @@ export function validateSendForm(input: SendFormInput): SendFormResult {
 	return result;
 }
 
+export type FeeWarning = 'send.warn.feeShare' | 'send.warn.feeRate';
+
+/**
+ * Reasons to look twice at the fee on the confirm step. `feeRate` is the rate the person typed (undefined = the
+ * server's default, which the wallet already caps at MAX_DEFAULT_FEE_RATE).
+ */
+export function feeWarnings(args: { amount: bigint; fee: bigint; feeRate: number | undefined }): FeeWarning[] {
+	const out: FeeWarning[] = [];
+	if (args.fee * 10n > args.amount) out.push('send.warn.feeShare');
+	if (args.feeRate !== undefined && args.feeRate > MAX_DEFAULT_FEE_RATE) out.push('send.warn.feeRate');
+	return out;
+}
+
 /** First and last 8 characters, enough to recognise an address on the amount step. */
 export function shortAddress(address: string): string {
 	return address.length <= 16 ? address : `${address.slice(0, 8)}…${address.slice(-8)}`;
@@ -109,9 +122,9 @@ export function sendFailureOutcome(code: string): FailureOutcome {
 	}
 }
 
-/** Waiting for the first sync of this session: a neutral state, not an error. A dropped connection is not "syncing". */
-export function isSyncing(wallet: { synced: boolean; connection: ConnectionStatus }): boolean {
-	return !wallet.synced && wallet.connection !== 'offline';
+/** Waiting for the first sync of this session: a neutral state, not an error. A dropped connection or a failed sync is not "syncing". */
+export function isSyncing(wallet: { synced: boolean; connection: ConnectionStatus; syncError?: unknown }): boolean {
+	return !wallet.synced && wallet.connection !== 'offline' && !wallet.syncError;
 }
 
 export interface Preparer<I> {

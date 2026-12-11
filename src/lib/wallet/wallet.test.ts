@@ -1,9 +1,12 @@
 import 'fake-indexeddb/auto';
+import BIP32Factory from 'bip32';
+import { initEccLib, networks, payments } from 'groestlcoinjs-lib';
+import * as ecc from 'tiny-secp256k1';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BackendError, DEFAULT_SERVER } from '../backend/types.js';
 import { settings } from '../settings.svelte.js';
 import { decodeAddress, encodeAddress } from '../grs/address.js';
-import { deriveOutput } from '../grs/keys.js';
+import { deriveOutput, mnemonicToSeed } from '../grs/keys.js';
 import { parseTx, txid } from '../grs/tx.js';
 import { storage, StorageError } from '../storage.js';
 import { FakeChain, ownScript, TEST_MNEMONIC, TEST_XPUBS } from './fake-chain.test-util.js';
@@ -30,6 +33,8 @@ vi.mock('../vault.js', async (orig) => {
 	};
 });
 
+initEccLib(ecc);
+const bip32 = BIP32Factory(ecc);
 const PASSWORD = 'correct horse battery';
 const dest = encodeAddress(new Uint8Array([0, 20, ...new Uint8Array(20).fill(9)]));
 
@@ -69,6 +74,23 @@ describe('wallet lifecycle', () => {
 		expect(w.receiveAddress('p2wpkh')).toBe(deriveOutput(TEST_XPUBS.p2wpkh, 'p2wpkh', 0, 1).address);
 		expect(w.receiveAddress('p2sh-p2wpkh')).toBe(deriveOutput(TEST_XPUBS['p2sh-p2wpkh'], 'p2sh-p2wpkh', 0, 0).address);
 		expect(() => w.receiveAddress('p2pkh')).toThrow();
+		expect(() => w.receiveAddress('p2tr')).toThrow(); // TAPROOT_RECEIVE is off
+	});
+
+	it('hands out receive addresses that an independent implementation derives from the same mnemonic', async () => {
+		const w = await readyWallet();
+		const root = bip32.fromSeed(Buffer.from(mnemonicToSeed(TEST_MNEMONIC)));
+		const net = networks.bitcoin; // groestlcoinjs-lib mainnet
+		const key = (purpose: number, index: number) =>
+			Buffer.from(root.derivePath(`m/${purpose}'/17'/0'/0/${index}`).publicKey);
+		// readyWallet funds p2wpkh index 0, so the next unused one is 1
+		expect(w.receiveAddress('p2wpkh')).toBe(payments.p2wpkh({ pubkey: key(84, 1), network: net }).address);
+		expect(w.receiveAddress('p2sh-p2wpkh')).toBe(
+			payments.p2sh({ redeem: payments.p2wpkh({ pubkey: key(49, 0), network: net }), network: net }).address
+		);
+		// Taproot is off for receiving: the oracle address exists but the wallet refuses to hand it out.
+		expect(payments.p2tr({ internalPubkey: key(86, 0).subarray(1), network: net }).address).toMatch(/^grs1p/);
+		expect(() => w.receiveAddress('p2tr')).toThrow();
 	});
 
 	it('reports synced only after a sync of this session, not for a stored snapshot', async () => {
@@ -133,6 +155,39 @@ describe('wallet lifecycle', () => {
 		await w.create(other, PASSWORD);
 		expect(await w.revealMnemonic(PASSWORD)).toBe(other);
 		expect(w.snapshot).toBeNull();
+	});
+});
+
+describe('sync errors', () => {
+	it('surfaces a failed first sync while connected, and clears it when a retry works', async () => {
+		const w = newWallet();
+		await w.init();
+		const real = chain.getHistory.bind(chain);
+		chain.getHistory = async () => {
+			throw new BackendError('backend.badData', 'broken');
+		};
+		await w.create(TEST_MNEMONIC, PASSWORD);
+		await expect(w.refresh()).rejects.toMatchObject({ code: 'backend.badData' });
+		expect(w.connection).toBe('connected');
+		expect(w.synced).toBe(false);
+		expect(w.syncError).toMatchObject({ code: 'backend.badData' });
+
+		chain.getHistory = real;
+		await w.refresh();
+		expect(w.synced).toBe(true);
+		expect(w.syncError).toBeNull();
+	});
+
+	it('starts with no error and forgets one when the server changes', async () => {
+		const w = await readyWallet();
+		expect(w.syncError).toBeNull();
+		chain.online = false;
+		await expect(w.refresh()).rejects.toBeTruthy();
+		expect(w.syncError).not.toBeNull();
+		chain.online = true;
+		w.reconnect();
+		expect(w.syncError).toBeNull();
+		await w.refresh();
 	});
 });
 
@@ -346,13 +401,23 @@ describe('prepareSend', () => {
 		expect(a.fee).toBe(b.fee);
 	});
 
-	it('treats a relay fee above 1000 as bad data and refuses an explicit one above 1000', async () => {
+	it('treats a relay fee above 1000 (or not a number) as bad data and refuses an explicit one above 1000', async () => {
 		const w = await readyWallet();
 		chain.feeRate = 1001;
 		await expect(w.prepareSend({ destination: dest, amount: 10_000n })).rejects.toMatchObject({ code: 'backend.badData' });
 		await expect(w.prepareSend({ destination: dest, amount: 10_000n, feeRate: 1001 })).rejects.toMatchObject({
 			code: 'send.feeRate'
 		});
+	});
+
+	it('caps a server-chosen default fee rate at 20 sat/vB but leaves the person own rate alone', async () => {
+		const w = await readyWallet();
+		chain.feeRate = 500;
+		const dflt = await w.prepareSend({ destination: dest, amount: 10_000n });
+		const at20 = await w.prepareSend({ destination: dest, amount: 10_000n, feeRate: 20 });
+		const at500 = await w.prepareSend({ destination: dest, amount: 10_000n, feeRate: 500 });
+		expect(dflt.fee).toBe(at20.fee);
+		expect(at500.fee).toBeGreaterThan(at20.fee * 20n);
 	});
 
 	it('shows the real value when the server inflates a UTXO, and the draft passes verification', async () => {
@@ -495,6 +560,27 @@ describe('send', () => {
 			expect(chain.broadcasts).toHaveLength(1);
 		});
 
+		it('does not signal replaceability, so a conflicting transaction cannot displace an earlier payment', async () => {
+			const w = await readyWallet();
+			const draft = await w.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
+			await w.send(draft, PASSWORD);
+			const tx = parseTx(chain.broadcasts[0]);
+			expect(tx.ins.map((i) => i.sequence)).toEqual(tx.ins.map(() => 0xfffffffe));
+		});
+
+		it('a second tab that still shows the coin cannot spend it after the first tab did', async () => {
+			const tabA = await readyWallet();
+			const tabB = newWallet();
+			await tabB.init();
+			await tabB.refresh();
+			const dA = await tabA.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
+			const dB = await tabB.prepareSend({ destination: encodeAddress(new Uint8Array([0, 20, ...new Uint8Array(20).fill(8)])), amount: 30_000n, feeRate: 50 });
+			await tabA.send(dA, PASSWORD);
+			await expect(tabB.send(dB, PASSWORD)).rejects.toMatchObject({ code: 'send.stale' });
+			expect(chain.broadcasts).toHaveLength(1);
+			expect(await storage.get('pendingBroadcast')).toBeUndefined();
+		});
+
 		it('removes the spent coins from the snapshot at once when the outcome is unknown', async () => {
 			const w = await readyWallet();
 			const draft = await w.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
@@ -635,5 +721,18 @@ describe('send', () => {
 			await expect(w2.send(draft, PASSWORD)).rejects.toMatchObject({ code: 'send.signFailed' });
 			expect(chain.broadcasts).toHaveLength(0);
 		});
+
+		for (const kind of ['p2tr', 'p2sh-p2wpkh', 'p2pkh'] as const) {
+			it(`refuses when the stored ${kind} xpub does not belong to the seed, not only the p2wpkh one`, async () => {
+				const w = await readyWallet();
+				const draft = await prep(w);
+				await storage.set('xpubs', { ...TEST_XPUBS, [kind]: TEST_XPUBS.p2wpkh });
+				const w2 = newWallet();
+				await w2.init();
+				await w2.refresh();
+				await expect(w2.send(draft, PASSWORD)).rejects.toMatchObject({ code: 'send.signFailed' });
+				expect(chain.broadcasts).toHaveLength(0);
+			});
+		}
 	});
 });

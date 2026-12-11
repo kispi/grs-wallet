@@ -26,6 +26,10 @@ export interface Snapshot {
 export const GAP_LIMIT = 20;
 /** The live Electrum server throttles bursts, so at most this many requests are ever in flight. */
 export const MAX_IN_FLIGHT = 4;
+/** Hard ceiling on the index scanned per chain; beyond it the server is treated as lying. */
+export const MAX_SCAN_INDEX = 1000;
+/** More transactions than this on one script is not believable, and fetching them would stall the device. */
+export const MAX_HISTORY_PER_SCRIPT = 1000;
 
 /** Transactions and block times never change once fetched, so they can be kept across runs. */
 export interface DiscoverCache {
@@ -98,6 +102,7 @@ export async function discover(
 		// Each round fetches every index the gap rule currently requires; finding a used one widens the target.
 		while (scanned < lastUsed + 1 + GAP_LIMIT) {
 			const target = lastUsed + 1 + GAP_LIMIT;
+			if (target > MAX_SCAN_INDEX) throw new BackendError('backend.badData', 'scan beyond index limit');
 			const indexes = Array.from({ length: target - scanned }, (_, i) => scanned + i);
 			scanned = target;
 			await Promise.all(
@@ -106,6 +111,13 @@ export async function discover(
 					own.set(hex(script), { kind, chain, index, script });
 					const hist = await limit(() => backend.getHistory(script));
 					if (hist.length === 0) return;
+					if (hist.length > MAX_HISTORY_PER_SCRIPT)
+						throw new BackendError('backend.badData', 'history too long');
+					// Used only if a hash-checked transaction really pays this script (a spend implies an earlier
+					// receive, which is in the same history), so the server cannot widen the scan with unrelated txids.
+					const txs = await Promise.all(hist.map((h) => fetchTx(backend, h.txid.toLowerCase(), cache, limit)));
+					const want = hex(script);
+					if (!txs.some((t) => t.outs.some((o) => hex(o.script) === want))) return;
 					lastUsed = Math.max(lastUsed, index);
 					for (const h of hist) historyByTx.set(h.txid.toLowerCase(), Math.max(0, h.height));
 					const unspent = await limit(() => backend.listUnspent(script));

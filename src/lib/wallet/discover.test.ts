@@ -4,6 +4,41 @@ import { FakeChain, ownScript, TEST_XPUBS } from './fake-chain.test-util.js';
 
 const ext = new Uint8Array(22).fill(7); // someone else's script; never derived from the seed
 
+describe('discover against a lying server', () => {
+	it('does not advance past the gap when history cites a transaction that does not pay the script', async () => {
+		const chain = new FakeChain();
+		const unrelated = chain.fund(ext, 1000n, 100);
+		const real = chain.getHistory.bind(chain);
+		// Claims the unrelated transaction for every change/19 script.
+		chain.getHistory = async (script) => {
+			const r = await real(script);
+			return Buffer.from(script).equals(Buffer.from(ownScript('p2wpkh', 1, 19)))
+				? [...r, { txid: unrelated, height: 100 }]
+				: r;
+		};
+		const snap = await discover(chain, TEST_XPUBS);
+		expect(snap.nextIndex.p2wpkh.change).toBe(0);
+		expect(chain.historyCalls).toHaveLength(160);
+	});
+
+	it('fails closed instead of scanning without bound when every script claims a paying transaction', async () => {
+		const chain = new FakeChain();
+		const lane = new Set(Array.from({ length: 2000 }, (_, i) => Buffer.from(ownScript('p2wpkh', 0, i)).toString('hex')));
+		chain.getHistory = async (script) => {
+			if (!lane.has(Buffer.from(script).toString('hex'))) return [];
+			const id = chain.fund(script, 1000n, 100, chain.txs.size);
+			return [{ txid: id, height: 100 }];
+		};
+		await expect(discover(chain, TEST_XPUBS)).rejects.toMatchObject({ code: 'backend.badData' });
+	});
+
+	it('rejects an absurdly long history for one script', async () => {
+		const chain = new FakeChain();
+		chain.getHistory = async () => Array.from({ length: 5001 }, (_, i) => ({ txid: i.toString(16).padStart(64, '0'), height: 1 }));
+		await expect(discover(chain, TEST_XPUBS)).rejects.toMatchObject({ code: 'backend.badData' });
+	});
+});
+
 describe('discover', () => {
 	it('scans exactly 4 accounts x 2 chains x 20 scripts for an empty wallet', async () => {
 		const chain = new FakeChain();

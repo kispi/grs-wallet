@@ -3,6 +3,7 @@ import type { Dictionary } from './en.js';
 export const ko = {
 	'app.name': 'GRS 지갑',
 	'common.ok': '확인',
+	'common.retry': '다시 시도',
 	'common.cancel': '취소',
 	'common.copy': '복사',
 	'common.copied': '복사했어요',
@@ -25,6 +26,7 @@ export const ko = {
 	'home.send': '보내기',
 	'home.historyEmpty': '아직 거래가 없어요. 받기를 눌러 시작해 보세요.',
 	'home.pending': '확인을 기다리는 중',
+	'home.syncFailed': '업데이트하지 못했어요.',
 	'home.connecting': '연결하는 중…',
 	'home.offline': '연결되지 않았어요. 마지막으로 저장한 내용을 보여드려요.',
 	'pwa.updateReady': '새 버전이 준비됐어요',
@@ -70,6 +72,8 @@ export const ko = {
 	'send.feeSlow': '느리게',
 	'send.feeNormal': '보통',
 	'send.feeFast': '빠르게',
+	'send.warn.feeShare': '네트워크 수수료가 보내는 금액의 10%를 넘어요. 계속하기 전에 확인하세요.',
+	'send.warn.feeRate': '수수료율이 평소보다 훨씬 높아요. 계속하기 전에 네트워크 수수료를 확인하세요.',
 	'send.total': '합계',
 	'send.review': '보내기 전에 확인하세요',
 	'send.confirm': '지금 보내기',
@@ -82,6 +86,7 @@ export const ko = {
 	'send.advanced': '고급',
 	'send.feeRate': '수수료율 (sat/vB)',
 	'send.preparing': '확인하는 중…',
+	'send.syncFailed': '지갑을 동기화하지 못했어요.',
 	'send.syncing': '지갑을 동기화하는 중…',
 	'send.notConnected': '아직 네트워크에 연결되지 않았어요. 잠시만 기다려 주세요.',
 
@@ -155,6 +160,7 @@ export const ko = {
 	'errors.address.invalid': '올바른 주소가 아니에요',
 	'errors.address.checksum': '주소에 오타가 있어요. 다시 확인해 주세요.',
 	'errors.address.network': '다른 코인의 주소예요',
+	'errors.address.taprootSend': '이 주소 형식으로는 아직 보낼 수 없어요',
 	'errors.address.witnessVersion': '지원하지 않는 주소 종류예요',
 	'errors.mnemonic.wordCount': '단어를 12, 15, 18, 21, 24개 중 하나로 입력해 주세요',
 	'errors.mnemonic.unknownWord': '목록에 없는 단어가 있어요. 철자를 확인해 주세요.',
@@ -177,5 +183,6 @@ export const ko = {
 	'errors.storage.unavailable': '이 기기에 저장할 수 없어요. 시크릿 모드를 끄고 다시 시도해 주세요.',
 	'errors.wallet.corrupt': '이 기기에 저장된 지갑을 읽을 수 없어요. 복구 단어로 다시 만들 수 있어요.',
 	'errors.settings.serverUrl': '서버 주소는 wss://로 시작해야 해요',
+	'errors.settings.serverWrongNetwork': '이 서버는 그로스톨코인 네트워크가 아니에요. 아무것도 바뀌지 않았어요.',
 	'errors.settings.serverUnreachable': '이 서버에 연결할 수 없어요. 아무것도 바꾸지 않았어요.'
 } satisfies Dictionary;
