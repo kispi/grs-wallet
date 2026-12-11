@@ -14,7 +14,13 @@ export interface Utxo {
 
 export const DUST = 546n;
 
-export type SendErrorCode = 'send.insufficient' | 'send.dust' | 'send.amount';
+export type SendErrorCode =
+	| 'send.insufficient'
+	| 'send.dust'
+	| 'send.amount'
+	| 'send.feeRate'
+	| 'send.inProgress'
+	| 'send.signFailed';
 
 export class SendError extends Error {
 	code: SendErrorCode;

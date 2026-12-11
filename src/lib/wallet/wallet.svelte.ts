@@ -1,0 +1,332 @@
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
+import { createElectrumBackend } from '../backend/electrum.js';
+import {
+	BackendError,
+	type ChainBackend,
+	type ConnectionStatus
+} from '../backend/types.js';
+import { SendError } from '../grs/coinselect.js';
+import { ACCOUNT_KINDS, accountXpub, deriveOutput, mnemonicToSeed, parseMnemonic, RECEIVE_KINDS, type AccountKind } from '../grs/keys.js';
+import { parseTx, txid, type Tx } from '../grs/tx.js';
+import { settings } from '../settings.svelte.js';
+import { storage } from '../storage.js';
+import { decryptMnemonic, encryptMnemonic, type VaultRecord } from '../vault.js';
+import {
+	discover,
+	fetchTx,
+	newDiscoverCache,
+	snapshotFromJson,
+	snapshotToJson,
+	type DiscoverCache,
+	type Snapshot
+} from './discover.js';
+import { buildDraft, MAX_FEE_RATE, signDraft, type Draft } from './send.js';
+
+const SEND_LOCK = 'grs-wallet-send';
+
+/** Written before broadcasting so an unanswered broadcast can be finished or confirmed on the next refresh. */
+interface PendingBroadcast {
+	txid: string;
+	/** Signed transaction, hex. */
+	raw: string;
+	outpoints: string[];
+}
+
+type Xpubs = Record<AccountKind, string>;
+
+export interface WalletDeps {
+	createBackend(url: string): ChainBackend;
+}
+
+const isXpubs = (v: unknown): v is Xpubs =>
+	typeof v === 'object' && v !== null && ACCOUNT_KINDS.every((k) => typeof (v as Xpubs)[k] === 'string');
+
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+
+class Wallet {
+	#phase = $state<'loading' | 'empty' | 'ready'>('loading');
+	#connection = $state<ConnectionStatus>('connecting');
+	#snapshot = $state.raw<Snapshot | null>(null);
+	#sending = $state(false);
+
+	#deps: WalletDeps;
+	#backend: ChainBackend | null = null;
+	#xpubs: Xpubs | null = null;
+	#vault: VaultRecord | null = null;
+	#cache: DiscoverCache = newDiscoverCache();
+	/** Bumped whenever the wallet is replaced or wiped, so a refresh from before cannot write into the new state. */
+	#generation = 0;
+	#refreshing: Promise<void> | null = null;
+	#refreshAgain = false;
+	#localLock = false;
+
+	constructor(deps: WalletDeps) {
+		this.#deps = deps;
+	}
+
+	get phase() {
+		return this.#phase;
+	}
+	get connection() {
+		return this.#connection;
+	}
+	get snapshot() {
+		return this.#snapshot;
+	}
+	get sending() {
+		return this.#sending;
+	}
+
+	async init(): Promise<void> {
+		settings.load();
+		const [vault, xpubs, snap] = await Promise.all([
+			storage.get<VaultRecord>('vault'),
+			storage.get<unknown>('xpubs'),
+			storage.get<unknown>('snapshot')
+		]);
+		if (!vault) {
+			this.#phase = 'empty';
+			return;
+		}
+		if (!isXpubs(xpubs)) throw new Error('wallet.corrupt');
+		this.#vault = vault;
+		this.#xpubs = xpubs;
+		this.#snapshot = snapFrom(snap);
+		this.#phase = 'ready';
+		this.#startBackend();
+		void this.refresh().catch(() => {});
+	}
+
+	/** New wallet or restore alike. Replaces any existing vault. */
+	async create(mnemonic: string, password: string): Promise<void> {
+		const normalized = parseMnemonic(mnemonic);
+		const seed = mnemonicToSeed(normalized);
+		let xpubs: Xpubs;
+		let vault: VaultRecord;
+		try {
+			xpubs = Object.fromEntries(ACCOUNT_KINDS.map((k) => [k, accountXpub(seed, k)])) as Xpubs;
+			vault = await encryptMnemonic(normalized, password);
+		} finally {
+			seed.fill(0);
+		}
+		this.#generation++;
+		this.#backend?.close();
+		this.#backend = null;
+		// The vault goes last: its presence is what makes the other keys count as a wallet.
+		await storage.delete('snapshot');
+		await storage.delete('pendingBroadcast');
+		await storage.set('xpubs', xpubs);
+		await storage.set('vault', vault);
+		this.#vault = vault;
+		this.#xpubs = xpubs;
+		this.#snapshot = null;
+		this.#cache = newDiscoverCache();
+		this.#phase = 'ready';
+		this.#startBackend();
+		void this.refresh().catch(() => {});
+	}
+
+	receiveAddress(kind: AccountKind): string {
+		if (!this.#xpubs || !RECEIVE_KINDS.includes(kind)) throw new Error('wallet.receiveKind');
+		const index = this.#snapshot?.nextIndex[kind].receive ?? 0;
+		return deriveOutput(this.#xpubs[kind], kind, 0, index).address;
+	}
+
+	async prepareSend(input: { destination: string; amount: bigint | 'max'; feeRate?: number }): Promise<Draft> {
+		if (this.#sending || (await storage.get('pendingBroadcast'))) throw new SendError('send.inProgress');
+		const backend = this.#backend;
+		if (!backend || !this.#xpubs || !this.#snapshot) throw new SendError('send.insufficient');
+		let feeRate = input.feeRate;
+		if (feeRate === undefined) {
+			feeRate = await backend.relayFeeRate();
+			if (!Number.isFinite(feeRate) || feeRate > MAX_FEE_RATE) throw new BackendError('backend.badData', 'fee rate');
+		}
+		const draft = buildDraft({
+			snapshot: this.#snapshot,
+			xpubs: this.#xpubs,
+			destination: input.destination,
+			amount: input.amount,
+			feeRate
+		});
+		await this.#checkedPrevTxs(backend, draft);
+		return draft;
+	}
+
+	async send(draft: Draft, password: string): Promise<string> {
+		// Synchronous, so a second call in the same tick already sees it.
+		if (this.#sending) throw new SendError('send.inProgress');
+		this.#sending = true;
+		try {
+			const id = await this.#withSendLock(() => this.#signAndBroadcast(draft, password));
+			await this.refresh().catch(() => {});
+			return id;
+		} finally {
+			this.#sending = false;
+		}
+	}
+
+	async revealMnemonic(password: string): Promise<string> {
+		if (!this.#vault) throw new Error('wallet.empty');
+		return decryptMnemonic(this.#vault, password);
+	}
+
+	async wipe(password: string): Promise<void> {
+		if (!this.#vault) throw new Error('wallet.empty');
+		await decryptMnemonic(this.#vault, password); // proves the caller knows it
+		this.#generation++;
+		this.#backend?.close();
+		this.#backend = null;
+		await storage.clear();
+		this.#vault = null;
+		this.#xpubs = null;
+		this.#snapshot = null;
+		this.#cache = newDiscoverCache();
+		this.#phase = 'empty';
+	}
+
+	/** Finishes any unanswered broadcast, then re-syncs. Calls made while one is running join it and trigger a rerun. */
+	refresh(): Promise<void> {
+		if (this.#refreshing) {
+			this.#refreshAgain = true;
+			return this.#refreshing;
+		}
+		const run = (async () => {
+			do {
+				this.#refreshAgain = false;
+				await this.#refreshOnce();
+			} while (this.#refreshAgain);
+		})().finally(() => (this.#refreshing = null));
+		this.#refreshing = run;
+		return run;
+	}
+
+	#startBackend(): void {
+		this.#backend?.close();
+		const backend = this.#deps.createBackend(settings.serverUrl);
+		this.#backend = backend;
+		this.#connection = 'connecting';
+		backend.onStatus((s) => {
+			if (this.#backend === backend) this.#connection = s;
+		});
+		backend.onNewBlock(() => {
+			if (this.#backend === backend) void this.refresh().catch(() => {});
+		});
+		backend.connect().catch(() => {});
+	}
+
+	async #refreshOnce(): Promise<void> {
+		const backend = this.#backend;
+		const xpubs = this.#xpubs;
+		const generation = this.#generation;
+		if (!backend || !xpubs) return;
+		await this.#resolvePending(backend);
+		const snap = await discover(backend, xpubs, this.#cache);
+		if (generation !== this.#generation) return;
+		this.#snapshot = snap;
+		await storage.set('snapshot', snapshotToJson(snap));
+	}
+
+	/** An earlier send may have died between signing and the server's answer: confirm it landed, or push it again. */
+	async #resolvePending(backend: ChainBackend): Promise<void> {
+		if (this.#sending) return;
+		try {
+			await this.#withSendLock(async () => {
+				const rec = await storage.get<PendingBroadcast>('pendingBroadcast');
+				if (!rec) return;
+				try {
+					await backend.getTransaction(rec.txid);
+				} catch (e) {
+					// Only "the server does not have it" (badData) may lead to a rebroadcast; offline or timeout
+					// says nothing, so those keep the record and surface to the caller.
+					if (!(e instanceof BackendError) || e.code !== 'backend.badData') throw e;
+					try {
+						await backend.broadcast(hexToBytes(rec.raw));
+					} catch (b) {
+						// A rejection means the network will never take it (or already has it): either way the record is done.
+						if (!(b instanceof BackendError) || b.code !== 'backend.rejected') throw b;
+					}
+				}
+				await storage.delete('pendingBroadcast');
+			});
+		} catch (e) {
+			if (e instanceof SendError && e.code === 'send.inProgress') return; // a send holds the lock; it will finish the job
+			throw e;
+		}
+	}
+
+	async #signAndBroadcast(draft: Draft, password: string): Promise<string> {
+		const backend = this.#backend;
+		if (!backend || !this.#vault) throw new SendError('send.insufficient');
+		if (await storage.get('pendingBroadcast')) throw new SendError('send.inProgress');
+
+		const mnemonic = await decryptMnemonic(this.#vault, password);
+		const seed = mnemonicToSeed(mnemonic);
+		let raw: Uint8Array;
+		try {
+			raw = signDraft(draft, seed, await this.#checkedPrevTxs(backend, draft));
+		} finally {
+			seed.fill(0);
+		}
+		const id = txid(parseTx(raw));
+		const record: PendingBroadcast = {
+			txid: id,
+			raw: bytesToHex(raw),
+			outpoints: draft.inputs.map((u) => `${u.txid}:${u.vout}`)
+		};
+		await storage.set('pendingBroadcast', record);
+		let answered: string;
+		try {
+			answered = await backend.broadcast(raw);
+		} catch (e) {
+			// Rejected: the network refused it, nothing is in flight. Anything else: outcome unknown, keep the record.
+			if (e instanceof BackendError && e.code === 'backend.rejected') await storage.delete('pendingBroadcast');
+			throw e;
+		}
+		if (answered.toLowerCase() !== id) throw new BackendError('backend.badData', 'broadcast txid'); // record kept
+		await storage.delete('pendingBroadcast');
+		return id;
+	}
+
+	/** Fetches the transaction behind every input and requires its output to match the draft's value and script. */
+	async #checkedPrevTxs(backend: ChainBackend, draft: Draft): Promise<Map<string, Tx>> {
+		const ids = [...new Set(draft.inputs.map((u) => u.txid))];
+		const prevTxs = new Map<string, Tx>();
+		for (const id of ids) prevTxs.set(id, await fetchTx(backend, id, this.#cache));
+		for (const u of draft.inputs) {
+			const out = prevTxs.get(u.txid)!.outs[u.vout];
+			if (!out || out.value !== u.value || !sameBytes(out.script, u.script))
+				throw new BackendError('backend.badData', 'previous output mismatch');
+		}
+		return prevTxs;
+	}
+
+	/** Runs `fn` while holding the cross-tab send lock; throws send.inProgress if another tab (or call) has it. */
+	async #withSendLock<T>(fn: () => Promise<T>): Promise<T> {
+		const locks = globalThis.navigator?.locks;
+		if (locks) {
+			return locks.request(SEND_LOCK, { ifAvailable: true }, async (lock) => {
+				if (!lock) throw new SendError('send.inProgress');
+				return fn();
+			});
+		}
+		// No Web Locks (old browsers, tests): fall back to this tab only.
+		if (this.#localLock) throw new SendError('send.inProgress');
+		this.#localLock = true;
+		try {
+			return await fn();
+		} finally {
+			this.#localLock = false;
+		}
+	}
+}
+
+function snapFrom(v: unknown): Snapshot | null {
+	return v === undefined ? null : snapshotFromJson(v);
+}
+
+export function createWallet(deps: WalletDeps): Wallet {
+	return new Wallet(deps);
+}
+
+/** The app-wide wallet. Creates no sockets or storage handles until `init()`. */
+export const wallet = createWallet({ createBackend: (url) => createElectrumBackend(url) });

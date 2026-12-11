@@ -1,0 +1,256 @@
+import 'fake-indexeddb/auto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BackendError } from '../backend/types.js';
+import { decodeAddress, encodeAddress } from '../grs/address.js';
+import { deriveOutput } from '../grs/keys.js';
+import { parseTx, txid } from '../grs/tx.js';
+import { storage } from '../storage.js';
+import { FakeChain, ownScript, TEST_MNEMONIC, TEST_XPUBS } from './fake-chain.test-util.js';
+import { createWallet } from './wallet.svelte.js';
+
+// The real scrypt takes about a second per call; wallet.secrets.test.ts covers it once.
+vi.mock('../vault.js', async (orig) => {
+	const actual = await orig<typeof import('../vault.js')>();
+	return {
+		...actual,
+		encryptMnemonic: async (m: string, p: string) => ({
+			version: 1 as const,
+			kdf: actual.DEFAULT_KDF,
+			salt: '',
+			nonce: '',
+			ciphertext: btoa(JSON.stringify([p, m]))
+		}),
+		decryptMnemonic: async (r: { ciphertext: string }, p: string) => {
+			const [pw, m] = JSON.parse(atob(r.ciphertext));
+			if (pw !== p) throw new actual.VaultError('vault.wrongPassword');
+			return m as string;
+		}
+	};
+});
+
+const PASSWORD = 'correct horse battery';
+const dest = encodeAddress(new Uint8Array([0, 20, ...new Uint8Array(20).fill(9)]));
+
+let chain: FakeChain;
+const newWallet = () => createWallet({ createBackend: () => chain });
+
+async function readyWallet() {
+	const w = newWallet();
+	await w.init();
+	await w.create(TEST_MNEMONIC, PASSWORD);
+	await w.refresh();
+	return w;
+}
+
+beforeEach(() => {
+	chain = new FakeChain();
+	chain.fund(ownScript('p2wpkh', 0, 0), 100_000n, 100);
+});
+afterEach(async () => {
+	vi.unstubAllGlobals();
+	await storage.clear();
+});
+
+describe('wallet lifecycle', () => {
+	it('is empty without a vault', async () => {
+		const w = newWallet();
+		expect(w.phase).toBe('loading');
+		await w.init();
+		expect(w.phase).toBe('empty');
+	});
+
+	it('creates, syncs, and hands out the next unused receive address', async () => {
+		const w = await readyWallet();
+		expect(w.phase).toBe('ready');
+		expect(w.snapshot?.confirmed).toBe(100_000n);
+		expect(w.connection).toBe('connected');
+		expect(w.receiveAddress('p2wpkh')).toBe(deriveOutput(TEST_XPUBS.p2wpkh, 'p2wpkh', 0, 1).address);
+		expect(w.receiveAddress('p2sh-p2wpkh')).toBe(deriveOutput(TEST_XPUBS['p2sh-p2wpkh'], 'p2sh-p2wpkh', 0, 0).address);
+		expect(() => w.receiveAddress('p2pkh')).toThrow();
+	});
+
+	it('restores the stored snapshot on init without any network', async () => {
+		await readyWallet();
+		chain.online = false;
+		const w2 = newWallet();
+		await w2.init();
+		expect(w2.phase).toBe('ready');
+		expect(w2.snapshot?.confirmed).toBe(100_000n);
+	});
+
+	it('reveals the mnemonic only for the right password', async () => {
+		const w = await readyWallet();
+		await expect(w.revealMnemonic('wrong password!')).rejects.toMatchObject({ code: 'vault.wrongPassword' });
+		expect(await w.revealMnemonic(PASSWORD)).toBe(TEST_MNEMONIC);
+	});
+
+	it('wipes everything only with the right password', async () => {
+		const w = await readyWallet();
+		await expect(w.wipe('wrong password!')).rejects.toMatchObject({ code: 'vault.wrongPassword' });
+		expect(w.phase).toBe('ready');
+		await w.wipe(PASSWORD);
+		expect(w.phase).toBe('empty');
+		expect(w.snapshot).toBeNull();
+		expect(await storage.get('vault')).toBeUndefined();
+		const w2 = newWallet();
+		await w2.init();
+		expect(w2.phase).toBe('empty');
+	});
+
+	it('a rejected mnemonic leaves the existing wallet alone', async () => {
+		const w = await readyWallet();
+		await expect(w.create(TEST_MNEMONIC.replace('about', 'abandon'), PASSWORD)).rejects.toMatchObject({
+			code: 'mnemonic.checksum'
+		});
+		expect(w.phase).toBe('ready');
+		expect(w.snapshot?.confirmed).toBe(100_000n);
+		expect(await w.revealMnemonic(PASSWORD)).toBe(TEST_MNEMONIC);
+	});
+
+	it('create replaces an existing vault and discards its snapshot and pending record', async () => {
+		const w = await readyWallet();
+		await storage.set('pendingBroadcast', { txid: 'a'.repeat(64), raw: '00', outpoints: [] });
+		const other = 'legal winner thank year wave sausage worth useful legal winner thank yellow';
+		await w.create(other, PASSWORD);
+		expect(await w.revealMnemonic(PASSWORD)).toBe(other);
+		expect(await storage.get('pendingBroadcast')).toBeUndefined();
+		expect(w.snapshot).toBeNull();
+	});
+});
+
+describe('prepareSend', () => {
+	it('defaults the fee rate to the relay fee', async () => {
+		const w = await readyWallet();
+		chain.feeRate = 3;
+		const a = await w.prepareSend({ destination: dest, amount: 10_000n });
+		const b = await w.prepareSend({ destination: dest, amount: 10_000n, feeRate: 3 });
+		expect(a.fee).toBe(b.fee);
+	});
+
+	it('treats a relay fee above 1000 as bad data and refuses an explicit one above 1000', async () => {
+		const w = await readyWallet();
+		chain.feeRate = 1001;
+		await expect(w.prepareSend({ destination: dest, amount: 10_000n })).rejects.toMatchObject({ code: 'backend.badData' });
+		await expect(w.prepareSend({ destination: dest, amount: 10_000n, feeRate: 1001 })).rejects.toMatchObject({
+			code: 'send.feeRate'
+		});
+	});
+
+	it('rejects UTXO values the previous transaction does not back up', async () => {
+		const w = newWallet();
+		await w.init();
+		chain.inflateBy = 1_000_000n;
+		await w.create(TEST_MNEMONIC, PASSWORD);
+		await w.refresh();
+		expect(w.snapshot?.confirmed).toBe(1_100_000n); // the lie reaches the display ...
+		await expect(w.prepareSend({ destination: dest, amount: 500_000n, feeRate: 1 })).rejects.toMatchObject({
+			code: 'backend.badData'
+		}); // ... but never a signature
+	});
+});
+
+describe('send', () => {
+	it('signs, broadcasts once, clears the record and refreshes', async () => {
+		const w = await readyWallet();
+		const draft = await w.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
+		const id = await w.send(draft, PASSWORD);
+		expect(chain.broadcasts).toHaveLength(1);
+		const tx = parseTx(chain.broadcasts[0]);
+		expect(txid(tx)).toBe(id);
+		expect(tx.outs[0]).toEqual({ value: 40_000n, script: decodeAddress(dest).script });
+		expect(await storage.get('pendingBroadcast')).toBeUndefined();
+		expect(w.sending).toBe(false);
+		expect(w.snapshot?.history[0].txid).toBe(id);
+		expect(w.snapshot?.history[0].delta).toBe(-(40_000n + draft.fee));
+	});
+
+	it('a wrong password never reaches the network', async () => {
+		const w = await readyWallet();
+		const draft = await w.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
+		await expect(w.send(draft, 'wrong password!')).rejects.toMatchObject({ code: 'vault.wrongPassword' });
+		expect(chain.broadcasts).toHaveLength(0);
+		expect(await storage.get('pendingBroadcast')).toBeUndefined();
+		expect(w.sending).toBe(false);
+	});
+
+	it('two overlapping sends broadcast once and the second is send.inProgress', async () => {
+		const w = await readyWallet();
+		const draft = await w.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
+		const first = w.send(draft, PASSWORD);
+		expect(w.sending).toBe(true);
+		const second = w.send(draft, PASSWORD);
+		await expect(second).rejects.toMatchObject({ code: 'send.inProgress' });
+		await first;
+		expect(chain.broadcasts).toHaveLength(1);
+	});
+
+	it('is send.inProgress when another tab holds the lock', async () => {
+		const w = await readyWallet();
+		const draft = await w.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
+		vi.stubGlobal('navigator', {
+			locks: { request: async (_n: string, _o: unknown, cb: (l: unknown) => unknown) => cb(null) }
+		});
+		await expect(w.send(draft, PASSWORD)).rejects.toMatchObject({ code: 'send.inProgress' });
+		expect(chain.broadcasts).toHaveLength(0);
+		expect(w.sending).toBe(false);
+	});
+
+	describe('lost connection during broadcast', () => {
+		async function offlineSend() {
+			const w = await readyWallet();
+			const draft = await w.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
+			chain.broadcastImpl = async () => {
+				throw new BackendError('backend.offline');
+			};
+			await expect(w.send(draft, PASSWORD)).rejects.toMatchObject({ code: 'backend.offline' });
+			chain.broadcastImpl = null;
+			const rec = (await storage.get('pendingBroadcast')) as { txid: string; raw: string; outpoints: string[] };
+			expect(rec.txid).toHaveLength(64);
+			expect(rec.outpoints).toEqual(draft.inputs.map((u) => `${u.txid}:${u.vout}`));
+			return { w, draft, rec };
+		}
+
+		it('keeps the record and blocks new sends', async () => {
+			const { w } = await offlineSend();
+			await expect(w.prepareSend({ destination: dest, amount: 1_000n, feeRate: 1 })).rejects.toMatchObject({
+				code: 'send.inProgress'
+			});
+		});
+
+		it('clears the record on the next refresh if the server knows the transaction', async () => {
+			const { w, rec } = await offlineSend();
+			const raw = chain.broadcasts[0];
+			chain.txs.set(rec.txid, { raw, tx: parseTx(raw), height: 0 });
+			await w.refresh();
+			expect(await storage.get('pendingBroadcast')).toBeUndefined();
+			expect(chain.broadcasts).toHaveLength(1); // not sent again
+			await expect(w.prepareSend({ destination: dest, amount: 1_000n, feeRate: 1 })).resolves.toBeTruthy();
+		});
+
+		it('rebroadcasts the same raw if the server does not know it', async () => {
+			const { w } = await offlineSend();
+			await w.refresh();
+			expect(chain.broadcasts).toHaveLength(2);
+			expect(chain.broadcasts[1]).toEqual(chain.broadcasts[0]);
+			expect(await storage.get('pendingBroadcast')).toBeUndefined();
+		});
+
+		it('keeps the record while still offline', async () => {
+			const { w } = await offlineSend();
+			chain.online = false;
+			await expect(w.refresh()).rejects.toMatchObject({ code: 'backend.offline' });
+			expect(await storage.get('pendingBroadcast')).toBeDefined();
+		});
+	});
+
+	it('drops the record when the network rejects the transaction', async () => {
+		const w = await readyWallet();
+		const draft = await w.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
+		chain.broadcastImpl = async () => {
+			throw new BackendError('backend.rejected', 'bad-txns');
+		};
+		await expect(w.send(draft, PASSWORD)).rejects.toMatchObject({ code: 'backend.rejected' });
+		expect(await storage.get('pendingBroadcast')).toBeUndefined();
+		expect(w.sending).toBe(false);
+	});
+});
