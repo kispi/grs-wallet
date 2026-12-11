@@ -299,6 +299,102 @@
 	}
 }
 
+@keyframes ring-draw {
+	from {
+		stroke-dashoffset: 1;
+	}
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+@keyframes pulse-out {
+	from {
+		opacity: 0.4;
+		transform: scale(0.55);
+	}
+	to {
+		opacity: 0;
+		transform: scale(1.3);
+	}
+}
+@keyframes arc-out {
+	from {
+		opacity: 0.85;
+		transform: rotate(var(--r0)) scale(0.72);
+	}
+	to {
+		opacity: 0;
+		transform: rotate(var(--r1)) scale(1.28);
+	}
+}
+@keyframes mark-in {
+	from {
+		opacity: 0;
+		transform: scale(0.82);
+	}
+}
+@keyframes badge-pop {
+	from {
+		opacity: 0;
+		transform: scale(0.2);
+	}
+	70% {
+		transform: scale(1.1);
+	}
+}
+@keyframes light-sweep {
+	from {
+		opacity: 1;
+		transform: translateX(-130%);
+	}
+	to {
+		opacity: 0;
+		transform: translateX(230%);
+	}
+}
+@keyframes halo-pulse {
+	40% {
+		transform: scale(1.22);
+		filter: brightness(1.35);
+	}
+}
+@keyframes arrive-row {
+	from {
+		background-color: color-mix(in srgb, var(--accent) 26%, transparent);
+		transform: translateY(-8px);
+		opacity: 0;
+	}
+	30% {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@utility animate-ring-draw {
+	animation: ring-draw 0.7s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@utility animate-pulse-out {
+	animation: pulse-out 0.9s ease-out both;
+}
+@utility animate-arc-out {
+	animation: arc-out 0.9s ease-out both;
+}
+@utility animate-mark-in {
+	animation: mark-in 0.5s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+@utility animate-badge-pop {
+	animation: badge-pop 0.4s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+@utility animate-light-sweep {
+	animation: light-sweep 0.9s ease-in-out both;
+}
+@utility animate-halo-pulse {
+	animation: halo-pulse 0.9s ease-out both;
+}
+@utility animate-arrive-row {
+	animation: arrive-row 1.6s ease-out both;
+}
+
 @utility animate-sheet-up {
 	animation: sheet-up 0.3s cubic-bezier(0.2, 0.9, 0.25, 1);
 }
@@ -334,6 +430,7 @@
 	*,
 	*::before,
 	*::after {
+		animation-delay: 0s !important;
 		animation-duration: 0.01ms !important;
 		animation-iteration-count: 1 !important;
 		transition-duration: 0.01ms !important;

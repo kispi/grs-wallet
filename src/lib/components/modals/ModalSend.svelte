@@ -2,6 +2,7 @@
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { backStack } from '#lib/backStack.js';
 	import { i18n } from '#lib/i18n.svelte.js';
+	import { explorerTxUrl } from '#lib/explorer.js';
 	import { groupDigits } from '#lib/grs/amount.js';
 	import { parsePaymentText } from '#lib/grs/uri.js';
 	import { modal } from '#lib/modal.svelte.js';
@@ -13,6 +14,7 @@
 	import Field from '#lib/components/ui/Field.svelte';
 	import Keypad from '#lib/components/ui/Keypad.svelte';
 	import QrScanner from '#lib/components/ui/QrScanner.svelte';
+	import SentBurst from '#lib/components/ui/SentBurst.svelte';
 	import { groupAddress } from './groupAddress.js';
 	import {
 		createPreparer,
@@ -71,6 +73,8 @@
 	// Confirm step.
 	let sending = $state(false);
 	let sendError = $state('');
+	/** Set once the broadcast was accepted: the sheet then shows the success state instead of a step. */
+	let sent = $state<{ txid: string; amount: bigint; destination: string } | null>(null);
 
 	/** False once the sheet is gone; an outcome that arrives then is shown in an alert instead of being lost. */
 	let alive = true;
@@ -84,6 +88,7 @@
 	// Each step is a new screen: move focus to its title so screen readers announce it.
 	$effect(() => {
 		void step;
+		void sent;
 		if (!stepMounted) {
 			stepMounted = true; // the sheet's first step is focused by the modal layer
 			return;
@@ -175,7 +180,8 @@
 	}
 
 	// Past the first step, Back goes a step back; on the first step the sheet's own consumer closes it.
-	const stepped = $derived(step !== 'recipient');
+	// Once the payment is out there is nothing to step back into: Back, the handle and Done all close the sheet.
+	const stepped = $derived(step !== 'recipient' && sent === null);
 	$effect(() => {
 		if (stepped) return backStack.push({ onBack: stepBack });
 	});
@@ -276,9 +282,18 @@
 				const password = await modal.password({ message });
 				if (password === null) return;
 				try {
-					await wallet.send(current, password);
-					toast.success(i18n.t('send.done'));
-					close();
+					const txid = await wallet.send(current, password);
+					if (alive) {
+						sent = { txid, amount: current.amount, destination: current.destination };
+						try {
+							navigator.vibrate?.([14, 50, 26]);
+						} catch {
+							// Haptics are a nicety; a browser that refuses is fine.
+						}
+					} else {
+						toast.success(i18n.t('send.done'));
+						close();
+					}
 					return;
 				} catch (e) {
 					const outcome = sendFailureOutcome(codeOf(e));
@@ -310,7 +325,29 @@
 <svelte:window onkeydown={onKeydown} />
 
 <div class="flex flex-col gap-1 [@media(min-height:601px)]:gap-1.5 [@media(min-height:700px)]:gap-3 [@media(min-height:760px)]:gap-4">
-	{#if step === 'recipient'}
+	{#if sent}
+		{@const explorerUrl = explorerTxUrl(sent.txid)}
+		<div class="flex flex-col items-center gap-3 text-center" data-testid="sent">
+			<SentBurst />
+			<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="animate-rise-in text-2xl font-bold tracking-tight outline-none" style="animation-delay: 0.45s">{i18n.t('send.done')}</h2>
+			<div class="fit-box animate-rise-in" style="animation-delay: 0.55s">
+				<p class="num fit-num font-medium [--fit-max:1.875rem] [text-shadow:var(--glow-text)]" style:--n={i18n.amount(sent.amount).length + 4} data-testid="sent-amount">{i18n.amount(sent.amount)} GRS</p>
+			</div>
+			<p class="animate-rise-in font-mono text-base text-muted" style="animation-delay: 0.65s" data-testid="sent-to">{shortAddress(sent.destination)}</p>
+		</div>
+		{#if explorerUrl}
+			<a
+				href={explorerUrl}
+				target="_blank"
+				rel="noopener noreferrer"
+				class="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-lg border border-line-strong bg-accent-soft px-4 text-base font-bold tx-btn text-accent transition duration-150 hover:border-accent active:scale-[0.98] active:brightness-95"
+			>
+				{i18n.t('tx.explorer')}
+				<svg viewBox="0 0 24 24" class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" /></svg>
+			</a>
+		{/if}
+		<Button onclick={() => close()}>{i18n.t('common.ok')}</Button>
+	{:else if step === 'recipient'}
 		<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="text-2xl font-bold tracking-tight outline-none">{i18n.t('send.title')}</h2>
 
 		{#if cameraError}

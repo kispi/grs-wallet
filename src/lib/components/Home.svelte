@@ -1,8 +1,11 @@
 <script lang="ts">
+	import { onDestroy, untrack } from 'svelte';
 	import { i18n } from '#lib/i18n.svelte.js';
 	import { modal } from '#lib/modal.svelte.js';
 	import type { HistoryItem } from '#lib/wallet/discover.js';
 	import { wallet } from '#lib/wallet/wallet.svelte.js';
+	import { toast } from '#lib/toast.svelte.js';
+	import { arrivedTotal, countUpValue, detectIncoming, type SeenTxids } from '#lib/components/celebrate.js';
 	import { rowView } from '#lib/components/historyRow.js';
 	import ModalReceive from '#lib/components/modals/ModalReceive.svelte';
 	import ModalTxDetail from '#lib/components/modals/ModalTxDetail.svelte';
@@ -22,6 +25,56 @@
 	const snapshot = $derived(wallet.snapshot);
 	const balance = $derived(snapshot?.confirmed ?? 0n);
 	const balanceText = $derived(i18n.amount(balance));
+
+	// The balance counts to its new value (visual only; the real number sits in a screen-reader node next to it).
+	const COUNT_MS = 700;
+	const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+	let shown = $state(untrack(() => balance));
+	const shownText = $derived(i18n.amount(shown));
+	let frame = 0;
+	$effect(() => {
+		const target = balance;
+		untrack(() => {
+			cancelAnimationFrame(frame);
+			const from = shown;
+			if (from === target || reducedMotion()) {
+				shown = target;
+				return;
+			}
+			const startedAt = performance.now();
+			const step = (now: number) => {
+				const t = (now - startedAt) / COUNT_MS;
+				shown = countUpValue(from, target, t);
+				if (t < 1) frame = requestAnimationFrame(step);
+			};
+			frame = requestAnimationFrame(step);
+		});
+		return () => cancelAnimationFrame(frame);
+	});
+
+	// New incoming transactions after the session's first sync: one combined celebration, however many arrive.
+	let seen: SeenTxids = null;
+	let celebration = $state(0);
+	let arrivedIds = $state.raw<ReadonlySet<string>>(new Set());
+	let arrivedTimer: ReturnType<typeof setTimeout> | undefined;
+	$effect(() => {
+		const result = detectIncoming(seen, { synced: wallet.synced, history: wallet.snapshot?.history ?? null });
+		seen = result.next;
+		if (result.arrived.length === 0) return;
+		untrack(() => {
+			celebration++;
+			arrivedIds = new Set(result.arrived.map((h) => h.txid));
+			clearTimeout(arrivedTimer);
+			arrivedTimer = setTimeout(() => (arrivedIds = new Set()), 2200);
+			toast.success(`${i18n.t('home.received')} +${i18n.amount(arrivedTotal(result.arrived))} GRS`);
+			try {
+				navigator.vibrate?.([10, 40, 10]);
+			} catch {
+				// Haptics are optional.
+			}
+		});
+	});
+	onDestroy(() => clearTimeout(arrivedTimer));
 	const pending = $derived(snapshot?.pending ?? 0n);
 	const history = $derived(snapshot?.history ?? []);
 
@@ -74,9 +127,14 @@
 		aria-label={i18n.t('home.balance')}
 	>
 		<span class="ticks absolute inset-x-4 top-3 h-1.5 opacity-60" aria-hidden="true"></span>
-		<MarkHalo class="mb-2 size-16" ticks={false} />
+		{#key celebration}
+			{#if celebration > 0}
+				<span class="animate-light-sweep pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-[linear-gradient(100deg,transparent,color-mix(in_srgb,var(--accent)_26%,transparent),transparent)]" aria-hidden="true"></span>
+			{/if}
+			<MarkHalo class="mb-2 size-16 {celebration > 0 ? 'animate-halo-pulse' : ''}" ticks={false} />
+		{/key}
 		<div class="fit-box">
-			<p class="num fit-num animate-rise-in leading-tight font-medium [text-shadow:var(--glow-text)]" style:--n={balanceText.length} data-testid="balance">{balanceText}</p>
+			<p class="num fit-num animate-rise-in leading-tight font-medium [text-shadow:var(--glow-text)]" style:--n={Math.max(shownText.length, balanceText.length)} data-testid="balance"><span aria-hidden="true">{shownText}</span><span class="sr-only">{balanceText}</span></p>
 		</div>
 		<p class="pl-[0.4em] text-sm font-semibold tracking-[0.4em] text-accent">GRS</p>
 		{#if pending > 0n}
@@ -98,7 +156,7 @@
 			<ul class="flex flex-col divide-y divide-line/70">
 				{#each history as item (item.txid)}
 					{@const view = rowView(item)}
-					<li>
+					<li class={arrivedIds.has(item.txid) ? 'animate-arrive-row rounded-md' : ''}>
 						<button
 							type="button"
 							class="flex min-h-16 w-full items-center gap-4 rounded-md px-2 text-left transition-colors hover:bg-accent-soft/60 focus-visible:outline-offset-[-2px] active:bg-accent-soft"
