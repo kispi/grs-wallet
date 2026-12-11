@@ -1,16 +1,16 @@
-import { isUpdateReady, nextUpdateState, shouldReloadNow, type UpdateEvent, type UpdateState } from '#lib/pwa.js';
+import { isUpdateReady, type UpdateState } from '#lib/pwa.js';
+import { UpdateFlow } from '#lib/updateFlow.js';
 
 export const SKIP_WAITING = 'SKIP_WAITING';
 
 class PwaUpdate {
 	state = $state<UpdateState>('idle');
 	private waiting: ServiceWorker | null = null;
-
-	private dispatch(event: UpdateEvent): void {
-		const reload = shouldReloadNow(this.state, event);
-		this.state = nextUpdateState(this.state, event);
-		if (reload) location.reload();
-	}
+	private flow = new UpdateFlow({
+		post: () => this.waiting?.postMessage({ type: SKIP_WAITING }),
+		reload: () => location.reload(),
+		onChange: (s) => (this.state = s)
+	});
 
 	/** Starts watching; a newer worker only ever waits until `reload()` is pressed. */
 	async watch(): Promise<void> {
@@ -19,7 +19,7 @@ class PwaUpdate {
 
 		const found = (worker: ServiceWorker) => {
 			this.waiting = worker;
-			this.dispatch('installed');
+			this.flow.installed();
 		};
 
 		const registration = await container.ready;
@@ -30,20 +30,12 @@ class PwaUpdate {
 				if (isUpdateReady(worker.state, container.controller !== null)) found(worker);
 			});
 		});
-		// A controller that changes without our asking (another tab pressed Reload) only shows the notice.
-		container.addEventListener('controllerchange', () => this.dispatch('controllerchange'));
+		container.addEventListener('controllerchange', () => this.flow.controllerChanged());
 	}
 
-	/** The explicit Reload press: activate the waiting worker, then reload once it has taken over. */
+	/** The explicit Reload press. */
 	reload(): void {
-		if (this.state === 'idle') return;
-		if (this.waiting && this.state === 'ready') {
-			this.dispatch('reload');
-			this.waiting.postMessage({ type: SKIP_WAITING });
-		} else {
-			// Nothing waits here (another tab already activated the new version): just load it.
-			location.reload();
-		}
+		this.flow.press();
 	}
 }
 
