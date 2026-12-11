@@ -115,12 +115,12 @@
 		muted
 		aria-label={i18n.t('camera.title')}
 	></video>
-	<!-- Viewfinder: dimmed edges, four teal corner brackets and a slow sweep line. Always light-on-dark, whatever the theme. -->
+	<!-- Viewfinder: dimmed edges, four blue corner brackets and a slow sweep line. Always light-on-dark, whatever the theme. -->
 	<div class="pointer-events-none absolute inset-0 [box-shadow:inset_0_0_60px_rgb(0_0_0/0.55)]" aria-hidden="true"></div>
-	<div class="brackets animate-frame-pulse pointer-events-none absolute inset-9 [&::before]:inset-0 [&::before]:[--b:26px] [&::before]:[--c:#1dc8c8]" aria-hidden="true">
+	<div class="brackets animate-frame-pulse pointer-events-none absolute inset-9 [&::before]:inset-0 [&::before]:[--b:26px] [&::before]:[--c:#2bbdf0]" aria-hidden="true">
 		<div class="absolute inset-x-0 top-0 bottom-0 overflow-hidden">
 			<div class="animate-scan-sweep h-full w-full">
-				<div class="h-px w-full bg-[#1dc8c8] shadow-[0_0_12px_2px_rgb(29_200_200/0.7)]"></div>
+				<div class="h-px w-full bg-[#2bbdf0] shadow-[0_0_12px_2px_rgb(43_189_240/0.7)]"></div>
 			</div>
 		</div>
 	</div>

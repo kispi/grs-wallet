@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { i18n } from '#lib/i18n.svelte.js';
 	import Button from '#lib/components/ui/Button.svelte';
+	import MarkHalo from '#lib/components/ui/MarkHalo.svelte';
 
 	let { oncreate, onrestore }: { oncreate: () => void; onrestore: () => void } = $props();
 </script>
@@ -27,18 +28,7 @@
 		</div>
 	</header>
 	<main class="flex flex-1 flex-col justify-center gap-4 pb-6">
-		<!-- Original emblem: an open ring, a slow outer orbit, crosshair ticks and a notched core. -->
-		<svg viewBox="0 0 160 160" class="animate-rise-in mb-4 size-36 shrink-0 text-accent max-[360px]:size-28 [@media(max-height:620px)]:size-24" fill="none" aria-hidden="true">
-			<g class="origin-center animate-orbit" stroke="currentColor" stroke-width="1" opacity="0.5">
-				<circle cx="80" cy="80" r="74" stroke-dasharray="2 7" />
-				<circle cx="80" cy="6" r="2.5" fill="currentColor" />
-			</g>
-			<circle cx="80" cy="80" r="54" stroke="currentColor" stroke-width="2" stroke-dasharray="268 71" stroke-linecap="butt" transform="rotate(-60 80 80)" />
-			<path d="M80 14v14M80 132v14M14 80h14M132 80h14" stroke="currentColor" stroke-width="2" opacity="0.7" />
-			<path d="M80 44 L112 62 V98 L80 116 L48 98 V62 Z" stroke="currentColor" stroke-width="1.5" opacity="0.55" />
-			<path d="M80 62 L96 71 V89 L80 98 L64 89 V71 Z" fill="currentColor" style="filter: drop-shadow(0 0 10px currentColor)" />
-			<path d="M80 71v18" stroke="var(--bg)" stroke-width="3" />
-		</svg>
+		<MarkHalo class="animate-rise-in mb-4 size-44 max-[360px]:size-32 [@media(max-height:620px)]:size-28" />
 		<h1 class="text-4xl font-bold tracking-tight">{i18n.t('onboarding.welcome')}</h1>
 		<span class="h-[3px] w-12 bg-accent shadow-[0_0_12px_var(--accent)]" aria-hidden="true"></span>
 		<p class="text-xl text-muted">{i18n.t('onboarding.tagline')}</p>

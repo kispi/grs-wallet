@@ -38,6 +38,10 @@ Other ways, and the honest limits of all of them, are in [SECURITY.md](SECURITY.
 
 The single-file build routes by `#`, has no service worker, and web payment links (`/pay`) do not apply to it (`index.html#/pay#groestlcoin:…` works). Releases are made by `npm run deploy` from a pushed `v*` tag; `npm run make-release` writes `build/release.json`, `dist/grs-wallet-<tag>.html` and `dist/SHA256SUMS`.
 
+## Logo
+
+The Groestlcoin logo belongs to the Groestlcoin project (artwork from [github.com/Groestlcoin/groestlcoin](https://github.com/Groestlcoin/groestlcoin), an MIT-licensed project). This wallet is an independent project and is not affiliated with or endorsed by it.
+
 ## 한국어 요약
 
 - 키는 브라우저 안에서만 만들고 쓰며, 서버는 코드를 내려줄 뿐이에요. 다만 웹 앱은 코드가 방문할 때마다 서버에서 오기 때문에 백도어가 없다고 증명할 수는 없어요. 확인한 사람이 그 순간 받은 파일만 보증돼요.

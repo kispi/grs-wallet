@@ -101,7 +101,7 @@
 		}
 	}
 
-	const rowClass = 'flex min-h-14 w-full items-center justify-between border-b border-line px-2 text-lg font-medium first:border-t active:bg-accent-soft';
+	const rowClass = 'flex min-h-14 w-full items-center justify-between gap-3 border-b border-line px-2 py-2 text-left text-lg font-medium transition-colors first:border-t hover:bg-accent-soft/60 active:bg-accent-soft';
 </script>
 
 <div class="flex flex-col gap-6">

@@ -24,11 +24,13 @@
 	<dl class="flex flex-col gap-4">
 		<div class="flex flex-col gap-1">
 			<dt class="tx-label">{i18n.t('tx.amount')}</dt>
-			<dd class="num text-3xl font-medium {view.direction === 'in' ? 'text-success' : ''}">
-				{view.sign}{i18n.amount(item.delta)} GRS
+			<dd class="fit-box">
+				<span class="num fit-num block font-medium [--fit-max:1.875rem] {view.direction === 'in' ? 'text-success' : ''}" style:--n={(view.sign + i18n.amount(item.delta)).length + 4}>
+					{view.sign}{i18n.amount(item.delta)} GRS
+				</span>
 			</dd>
 			{#if view.direction !== 'none'}
-				<dd class="text-base text-muted">{view.direction === 'in' ? i18n.t('home.received') : i18n.t('home.sent')}</dd>
+				<dd class="text-base font-medium {view.direction === 'in' ? 'text-success' : 'text-accent'}">{view.direction === 'in' ? i18n.t('home.received') : i18n.t('home.sent')}</dd>
 			{/if}
 		</div>
 		<div class="flex flex-col gap-1">

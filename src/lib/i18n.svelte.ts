@@ -1,4 +1,4 @@
-import { formatAmount } from '#lib/grs/amount.js';
+import { formatAmountGrouped } from '#lib/grs/amount.js';
 import { settings } from '#lib/settings.svelte.js';
 import { hasKey, translate, type Locale } from '#lib/i18n/translate.js';
 
@@ -30,8 +30,9 @@ class I18n {
 		return this.t(c && hasKey(key) ? key : 'errors.unknown');
 	}
 
+	/** For display only (integer part grouped: 1,234.5); amounts that are parsed, copied or put in a URI use `formatAmount`. */
 	amount(sats: bigint): string {
-		return formatAmount(sats);
+		return formatAmountGrouped(sats);
 	}
 
 	dateTime(unixSeconds: number): string {

@@ -226,10 +226,11 @@
 			use:dialog={entry.id}
 			style:transform={drag?.id === entry.id ? `translateY(${drag.shown}px)` : undefined}
 			style:transition={drag?.id === entry.id ? (drag.settling ? `transform ${SETTLE_MS}ms ease-out` : 'none') : undefined}
-			class="relative flex max-h-[90dvh] w-full animate-sheet-up flex-col overflow-y-auto rounded-t-[1.25rem] bg-surface ring-1 ring-line-strong/70 ring-inset shadow-[var(--sheet-shadow)] outline-none transition-transform sm:max-w-md sm:animate-pop-in sm:rounded-xl"
+			class="relative flex max-h-[90dvh] w-full animate-sheet-up flex-col overflow-y-auto rounded-t-[1.25rem] bg-surface ring-1 ring-line-strong/70 ring-inset shadow-[var(--sheet-shadow)] outline-none transition-transform before:pointer-events-none before:absolute before:inset-x-10 before:top-0 before:h-px before:bg-[linear-gradient(90deg,transparent,var(--accent),transparent)] before:opacity-70 sm:max-w-md sm:animate-pop-in sm:rounded-xl"
 		>
 			<!-- Grab strip for dragging the sheet down; hidden on wider screens where the modal is a centred card. -->
 			<div
+				data-sheet-strip
 				class="flex min-h-11 shrink-0 touch-none items-start justify-center sm:hidden"
 				onpointerdown={isTop ? (e) => dragStart(e, entry.id) : undefined}
 				onpointermove={isTop ? dragMove : undefined}
@@ -242,10 +243,10 @@
 					type="button"
 					data-sheet-handle
 					aria-label={i18n.t('common.close')}
-					class="flex h-11 w-16 items-center justify-center rounded-lg"
+					class="group flex h-11 w-16 items-center justify-center rounded-lg"
 					onclick={(e) => e.detail === 0 && handleKey(entry)}
 				>
-					<span class="h-[3px] w-10 rounded-full bg-line-strong" aria-hidden="true"></span>
+					<span class="h-[3px] w-10 rounded-full bg-line-strong transition-colors group-hover:bg-accent" aria-hidden="true"></span>
 				</button>
 			</div>
 			<div class="p-6 pt-1 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pt-6 sm:pb-6">

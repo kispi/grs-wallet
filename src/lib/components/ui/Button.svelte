@@ -21,10 +21,10 @@
 	}: Props = $props();
 
 	const VARIANTS: Record<Variant, string> = {
-		primary: 'bg-accent text-accent-fg shadow-glow active:brightness-90 disabled:shadow-none',
-		secondary: 'border border-line-strong bg-accent-soft text-accent active:brightness-95',
-		danger: 'border border-danger bg-danger/12 text-danger active:bg-danger/25',
-		ghost: 'bg-transparent text-muted active:bg-line/60'
+		primary: 'bg-accent text-accent-fg shadow-glow hover:brightness-110 active:brightness-90 disabled:shadow-none disabled:hover:brightness-100',
+		secondary: 'border border-line-strong bg-accent-soft text-accent hover:border-accent active:brightness-95 disabled:hover:border-line-strong',
+		danger: 'border border-danger/70 bg-danger/10 text-danger hover:border-danger hover:bg-danger/18 active:bg-danger/25',
+		ghost: 'bg-transparent text-muted hover:bg-line/40 hover:text-fg active:bg-line/60'
 	};
 </script>
 
