@@ -26,6 +26,8 @@ export default defineConfig({
 	],
 	test: {
 		environment: 'node',
+		// hashes-grs ships extensionless ESM imports that Node cannot resolve; let Vite bundle it.
+		server: { deps: { inline: ['hashes-grs'] } },
 		include: ['src/**/*.test.ts', 'tests/**/*.test.ts']
 	}
 });
