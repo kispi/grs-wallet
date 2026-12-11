@@ -143,3 +143,46 @@ test('a navigation leaves pending pops from our own back untouched', () => {
 	h.onNavigated();
 	expect(h.onPop()).toBe('ignore');
 });
+
+test('a navigation starting while a back is scheduled cancels it before it can fire', () => {
+	h.onStackChange(1);
+	h.onStackChange(0);
+	h.onNavigating();
+	flush();
+	expect(calls).toEqual(['push']);
+	h.onNavigated();
+	h.onStackChange(0);
+	flush();
+	expect(calls).toEqual(['push']);
+	expect(h.onPop()).toBe('ignore');
+});
+
+test('onNavigating and onNavigated are idempotent together', () => {
+	h.onStackChange(1);
+	h.onNavigating();
+	h.onNavigating();
+	h.onNavigated();
+	h.onNavigated();
+	h.onStackChange(1);
+	expect(calls).toEqual(['push', 'push']);
+});
+
+test('a modal opened mid-navigation does not push until the navigation ends', () => {
+	h.onNavigating();
+	h.onStackChange(1);
+	expect(calls).toEqual([]);
+	h.onNavigated();
+	h.onStackChange(1);
+	expect(calls).toEqual(['push']);
+	expect(h.onPop()).toBe('close-top');
+});
+
+test('a modal that opens and closes mid-navigation causes no push and no back', () => {
+	h.onNavigating();
+	h.onStackChange(1);
+	h.onStackChange(0);
+	h.onNavigated();
+	h.onStackChange(0);
+	flush();
+	expect(calls).toEqual([]);
+});

@@ -18,6 +18,11 @@ export interface ModalHistory {
 	/** Call on `popstate`. `close-top` means the user pressed Back: close the top modal. */
 	onPop(): 'close-top' | 'ignore';
 	/**
+	 * Call when a real navigation is about to start (`beforeNavigate`): drops the layer and cancels a
+	 * pending back before Kit pushes its entry, and holds off pushing a new layer until `onNavigated`.
+	 */
+	onNavigating(): void;
+	/**
 	 * Call after a real SvelteKit navigation. The layer entry now sits behind the new page, so it is
 	 * dropped without a back(); if modals are still open, call `onStackChange` again to push a fresh entry.
 	 */
@@ -29,6 +34,7 @@ export function createModalHistory(effects: ModalHistoryEffects): ModalHistory {
 	let layer = false; // we own one pushed entry
 	let expectPop = 0; // pops caused by our own back()
 	let pendingBack: (() => void) | null = null;
+	let navigating = false; // a Kit navigation is in flight; a new layer entry would land under its page
 
 	function cancelPendingBack() {
 		pendingBack?.();
@@ -39,6 +45,7 @@ export function createModalHistory(effects: ModalHistoryEffects): ModalHistory {
 		onStackChange(next) {
 			size = next;
 			if (size > 0) {
+				if (navigating) return; // onNavigated re-syncs
 				// A modal opened right after another closed reuses the entry instead of racing the async back.
 				cancelPendingBack();
 				if (!layer) {
@@ -58,7 +65,14 @@ export function createModalHistory(effects: ModalHistoryEffects): ModalHistory {
 			}
 		},
 
+		onNavigating() {
+			navigating = true;
+			cancelPendingBack();
+			layer = false;
+		},
+
 		onNavigated() {
+			navigating = false;
 			cancelPendingBack();
 			layer = false;
 		},

@@ -29,7 +29,7 @@
 </script>
 
 <script lang="ts">
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { modal, shouldCloseSheet } from '#lib/modal.svelte.js';
 	import { createModalHistory } from '#lib/modalHistory.js';
 
@@ -49,6 +49,19 @@
 
 	$effect(() => {
 		history_.onStackChange(modal.stack.length);
+	});
+
+	// Before Kit pushes its entry: cancel a queued back so it cannot pop from the new page onto the old
+	// layer entry. `complete` settles on success, failure and abort, so a cancelled navigation cannot
+	// leave the layer waiting forever.
+	beforeNavigate((nav) => {
+		if (nav.willUnload) return;
+		history_.onNavigating();
+		const settle = () => {
+			history_.onNavigated();
+			history_.onStackChange(modal.stack.length);
+		};
+		nav.complete.then(settle, settle);
 	});
 
 	// A real navigation leaves the layer entry behind the new page. (`enter` is the initial mount.)
