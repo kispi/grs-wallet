@@ -51,6 +51,14 @@ describe('selectCoins', () => {
 		expect(run([utxo(1_000_000n)], 500_000n, 1.5).fee).toBe(212n); // ceil(211.5)
 	});
 
+	it('computes the fee with integer math, not float', () => {
+		const r = run([utxo(1_000_000n)], 'max', 1.1); // 11 + 68 + 31 = 110 vB
+		expect(r.fee).toBe(121n);
+		const r2 = run([utxo(1_000_000n)], 500_000n, 1.1); // 141 vB * 1.1 = 155.1 -> 156
+		expect(r2.fee).toBe(156n);
+		expect(run([utxo(1_000_000n)], 'max', 1.3).fee).toBe(143n); // 110 * 1.3 = 143 exactly (float: 143.00000000000003)
+	});
+
 	it('uses the largest coins first', () => {
 		const small = utxo(10_000n);
 		const big = utxo(900_000n);

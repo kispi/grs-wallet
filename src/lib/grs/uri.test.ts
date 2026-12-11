@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AddressError } from './address.js';
+import { accountXpub, deriveOutput, mnemonicToSeed, type AccountKind } from './keys.js';
 import { buildPaymentUri, buildShareLink, parsePaymentText } from './uri.js';
 
 // m/84'/17'/0'/0/0 of the public BIP39 test mnemonic ("abandon ... about").
@@ -59,5 +60,72 @@ describe('parsePaymentText', () => {
 	it('rejects other networks and garbage with AddressError', () => {
 		const bad = ['bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq', 'hello', '', 'groestlcoin:'];
 		for (const text of bad) expect(() => parsePaymentText(text)).toThrow(AddressError);
+	});
+
+	it('only takes a fragment from an http(s) .../pay URL; any other # is rejected', () => {
+		const B = deriveAddr('p2pkh');
+		const crafted = [
+			`groestlcoin:${ADDR}?amount=1#groestlcoin:${B}`,
+			`${ADDR}#groestlcoin:${B}`,
+			`groestlcoin:${ADDR}#groestlcoin:${B}`,
+			`https://grs.gravex.app/other#groestlcoin:${B}`,
+			`ftp://grs.gravex.app/pay#groestlcoin:${B}`,
+			`https://grs.gravex.app/pay#${B}`,
+			`https://grs.gravex.app/pay#groestlcoin:${ADDR}#groestlcoin:${B}`,
+			`groestlcoin:${ADDR}?label=a#b`
+		];
+		for (const text of crafted) expect(() => parsePaymentText(text), text).toThrow(AddressError);
+		expect(parsePaymentText(`http://localhost:5173/pay#groestlcoin:${ADDR}`)).toEqual({ address: ADDR });
+	});
+
+	it('rejects duplicate amount parameters', () => {
+		expect(() => parsePaymentText(`groestlcoin:${ADDR}?amount=1&amount=2`)).toThrow(AddressError);
+		expect(() => parsePaymentText(`groestlcoin:${ADDR}?amount=1&amount=abc`)).toThrow(AddressError);
+	});
+
+	it('rejects unknown req- parameters (BIP21) and ignores other unknown ones', () => {
+		expect(() => parsePaymentText(`groestlcoin:${ADDR}?req-foo=1`)).toThrow(AddressError);
+		expect(() => parsePaymentText(`groestlcoin:${ADDR}?amount=1&req-x`)).toThrow(AddressError);
+		expect(parsePaymentText(`groestlcoin:${ADDR}?foo=1&message=hi`)).toEqual({ address: ADDR });
+	});
+});
+
+const seed = mnemonicToSeed('abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about');
+function deriveAddr(kind: AccountKind): string {
+	return deriveOutput(accountXpub(seed, kind), kind, 0, 0).address;
+}
+
+describe('address case handling', () => {
+	it('returns base58 addresses byte-identical', () => {
+		const p2pkh = deriveAddr('p2pkh');
+		const p2sh = deriveAddr('p2sh-p2wpkh');
+		expect(p2pkh[0]).toBe('F');
+		expect(p2sh[0]).toBe('3');
+		for (const a of [p2pkh, p2sh]) {
+			expect(parsePaymentText(a)).toEqual({ address: a });
+			expect(parsePaymentText(`groestlcoin:${a}?amount=1`)).toEqual({ address: a, amount: 100000000n });
+		}
+	});
+
+	it('rejects lower-cased base58 addresses', () => {
+		for (const a of [deriveAddr('p2pkh'), deriveAddr('p2sh-p2wpkh')]) {
+			expect(() => parsePaymentText(a.toLowerCase())).toThrow(AddressError);
+			expect(() => parsePaymentText(`groestlcoin:${a.toLowerCase()}`)).toThrow(AddressError);
+		}
+	});
+
+	it('canonicalizes all-upper-case bech32 and rejects mixed case', () => {
+		expect(parsePaymentText(ADDR.toUpperCase())).toEqual({ address: ADDR });
+		const mixed = ADDR.slice(0, 10) + ADDR.slice(10, 11).toUpperCase() + ADDR.slice(11);
+		expect(mixed).not.toBe(ADDR);
+		expect(() => parsePaymentText(mixed)).toThrow(AddressError);
+		expect(() => parsePaymentText(`groestlcoin:${mixed}`)).toThrow(AddressError);
+	});
+
+	it('round-trips a p2tr address', () => {
+		const tr = deriveAddr('p2tr');
+		expect(tr.startsWith('grs1p')).toBe(true);
+		expect(parsePaymentText(tr)).toEqual({ address: tr });
+		expect(parsePaymentText(buildShareLink('https://x.example', tr, 5n))).toEqual({ address: tr, amount: 5n });
 	});
 });

@@ -44,7 +44,9 @@ export function selectCoins(args: {
 		if (amount < DUST) throw new SendError('send.dust');
 	}
 
-	const feeFor = (vbytes: number): bigint => BigInt(Math.ceil(vbytes * feeRate));
+	// Integer math: the rate is taken in milli-sat/vB so 1.1 * 100 is exactly 110, not 110.00000000000001.
+	const milliRate = BigInt(Math.round(feeRate * 1000));
+	const feeFor = (vbytes: number): bigint => (BigInt(vbytes) * milliRate + 999n) / 1000n;
 	const sorted = [...utxos].sort((a, b) => (a.value < b.value ? 1 : a.value > b.value ? -1 : 0));
 	const baseVsize = (inputs: Utxo[]): number =>
 		TX_OVERHEAD + inputs.reduce((n, u) => n + INPUT_VSIZE[u.kind], 0) + outputVsize(destination);
