@@ -1,4 +1,5 @@
 import type { Component } from 'svelte';
+import { backStack } from '#lib/backStack.js';
 import ModalAlert from '#lib/components/modals/ModalAlert.svelte';
 import ModalConfirm from '#lib/components/modals/ModalConfirm.svelte';
 import ModalPassword from '#lib/components/modals/ModalPassword.svelte';
@@ -53,13 +54,24 @@ class Modals {
 	): Promise<T | undefined> {
 		return new Promise<T | undefined>((done) => {
 			const id = `modal-${++counter}`;
+			let release = () => {};
 			const resolve = (value: unknown) => {
 				const i = this.stack.findIndex((m) => m.id === id);
 				if (i < 0) return;
 				this.stack.splice(i, 1);
+				release();
 				done(value as T | undefined);
 			};
 			this.stack.push({ id, component, props, options, locked: false, resolve });
+			// Browser Back closes the top sheet unless it is locked or only closes through its own button.
+			release = backStack.push({
+				onBack: () => {
+					const entry = this.stack.find((m) => m.id === id);
+					if (!entry) return;
+					if (!mayDismiss('back', entry)) return false;
+					resolve(undefined);
+				}
+			});
 		});
 	}
 

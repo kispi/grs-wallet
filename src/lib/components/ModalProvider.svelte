@@ -31,55 +31,28 @@
 <script lang="ts">
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { mayDismiss, modal, shouldCloseSheet } from '#lib/modal.svelte.js';
-	import { createModalHistory } from '#lib/modalHistory.js';
+	import { backStack } from '#lib/backStack.js';
 
 	const top = $derived(modal.stack.at(-1));
 
-	// One history entry for the whole layer. SvelteKit ignores pops between entries that carry the same
-	// history index, so the entry is a native push of the current state (pushState from $app/navigation is
-	// async and would reintroduce races).
-	const history_ = createModalHistory({
-		push: () => history.pushState(history.state, ''),
-		back: () => history.back(),
-		schedule: (fn) => {
-			const t = setTimeout(fn, 0);
-			return () => clearTimeout(t);
-		}
-	});
-
-	$effect(() => {
-		history_.onStackChange(modal.stack.length);
-	});
+	// The back stack owns one history entry for every screen, step and sheet that can go back (see backStack.ts).
+	// SvelteKit ignores pops between entries that carry the same history index, so the entry is a native push of
+	// the current state (pushState from $app/navigation is async and would reintroduce races).
 
 	// Before Kit pushes its entry: cancel a queued back so it cannot pop from the new page onto the old
 	// layer entry. `complete` settles on success, failure and abort, so a cancelled navigation cannot
 	// leave the layer waiting forever.
 	beforeNavigate((nav) => {
 		if (nav.willUnload) return;
-		history_.onNavigating();
-		const settle = () => {
-			history_.onNavigated();
-			history_.onStackChange(modal.stack.length);
-		};
-		nav.complete.then(settle, settle);
+		backStack.navigating();
+		nav.complete.then(backStack.navigated, backStack.navigated);
 	});
 
 	// A real navigation leaves the layer entry behind the new page. (`enter` is the initial mount.)
 	afterNavigate((nav) => {
 		if (nav.type === 'enter') return;
-		history_.onNavigated();
-		history_.onStackChange(modal.stack.length);
+		backStack.navigated();
 	});
-
-	function onPopState() {
-		if (history_.onPop() !== 'close-top') return;
-		if (top && !mayDismiss('back', top)) {
-			// Locked: keep the modal and put the layer's history entry back, so Back has nothing left to undo.
-			history_.onStackChange(modal.stack.length);
-			return;
-		}
-		top?.resolve(undefined);
-	}
 
 	// Lock page scroll behind the overlay.
 	$effect(() => {
@@ -140,7 +113,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={onKeydown} onpopstate={onPopState} />
+<svelte:window onkeydown={onKeydown} onpopstate={() => backStack.pop()} />
 
 {#each modal.stack as entry, i (entry.id)}
 	{@const Body = entry.component}

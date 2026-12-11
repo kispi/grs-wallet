@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
+	import { backStack } from '#lib/backStack.js';
 	import { i18n } from '#lib/i18n.svelte.js';
 	import { normalizeMnemonic, parseMnemonic } from '#lib/grs/keys.js';
 	import { modal } from '#lib/modal.svelte.js';
@@ -41,6 +42,16 @@
 		}
 	});
 
+	/** One step back, for the on-screen button and the system Back alike. Refused while the wallet is being created. */
+	function back(): boolean | void {
+		if (busy) return false;
+		if (step === 'password') step = 'words';
+		else onback();
+	}
+
+	// Back steps through the flow instead of leaving the page.
+	$effect(() => backStack.push({ onBack: back }));
+
 	onDestroy(() => {
 		text = '';
 	});
@@ -75,7 +86,7 @@
 </script>
 
 {#if step === 'words'}
-	<Screen title={i18n.t('onboarding.restoreTitle')} {onback} onsubmit={() => valid && (step = 'password')}>
+	<Screen title={i18n.t('onboarding.restoreTitle')} onback={back} onsubmit={() => valid && (step = 'password')}>
 		<div class="flex flex-col gap-2">
 			<label for="restore-words" class="tx-label">{i18n.t('onboarding.restoreHint')}</label>
 			<textarea
@@ -107,7 +118,7 @@
 		submitLabel={i18n.t('onboarding.restoreButton')}
 		{busy}
 		error={restoreError}
-		onback={() => (step = 'words')}
+		onback={back}
 		onsubmit={restore}
 	/>
 {/if}

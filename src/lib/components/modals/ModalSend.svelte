@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, tick, untrack } from 'svelte';
+	import { backStack } from '#lib/backStack.js';
 	import { i18n } from '#lib/i18n.svelte.js';
 	import { parsePaymentText } from '#lib/grs/uri.js';
 	import { modal } from '#lib/modal.svelte.js';
@@ -163,6 +164,19 @@
 		draft = null;
 		step = 'recipient';
 	}
+
+	/** One step back inside the sheet (the on-screen buttons and the system Back run this). Not while sending. */
+	function stepBack(): boolean | void {
+		if (sending) return false;
+		if (step === 'confirm') step = 'amount';
+		else if (step === 'amount') changeRecipient();
+	}
+
+	// Past the first step, Back goes a step back; on the first step the sheet's own consumer closes it.
+	const stepped = $derived(step !== 'recipient');
+	$effect(() => {
+		if (stepped) return backStack.push({ onBack: stepBack });
+	});
 
 	function edited() {
 		autoAdvance = false;
@@ -430,6 +444,6 @@
 		<p class="min-h-6 text-base text-danger" role="alert">{sendError}</p>
 
 		<Button loading={sending} onclick={submit}>{i18n.t('send.confirm')}</Button>
-		<Button variant="ghost" disabled={sending} onclick={() => (step = 'amount')}>{i18n.t('common.back')}</Button>
+		<Button variant="ghost" disabled={sending} onclick={stepBack}>{i18n.t('common.back')}</Button>
 	{/if}
 </div>

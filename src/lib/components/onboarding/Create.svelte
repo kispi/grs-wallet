@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
+	import { backStack } from '#lib/backStack.js';
 	import { i18n } from '#lib/i18n.svelte.js';
 	import { generateMnemonic } from '#lib/grs/keys.js';
 	import { wallet } from '#lib/wallet/wallet.svelte.js';
@@ -24,6 +25,17 @@
 	let wrong = $state<boolean[]>([]);
 	let busy = $state(false);
 	let createError = $state('');
+
+	/** One step back, for the on-screen button and the system Back alike. Refused while the wallet is being created. */
+	function back(): boolean | void {
+		if (busy) return false;
+		if (step === 'password') step = 'quiz';
+		else if (step === 'quiz') step = 'words';
+		else onback();
+	}
+
+	// Back steps through the flow instead of leaving the page.
+	$effect(() => backStack.push({ onBack: back }));
 
 	onDestroy(() => {
 		mnemonic = '';
@@ -55,7 +67,7 @@
 	<Screen
 		title={i18n.t('onboarding.mnemonicTitle')}
 		caption={i18n.t('onboarding.createStepWords')}
-		{onback}
+		onback={back}
 		onsubmit={() => saved && (step = 'quiz')}
 	>
 		<MnemonicGrid {words} />
@@ -76,7 +88,7 @@
 	<Screen
 		title={i18n.t('onboarding.quizTitle')}
 		caption={i18n.t('onboarding.createStepQuiz')}
-		onback={() => (step = 'words')}
+		onback={back}
 		onsubmit={submitQuiz}
 	>
 		<p class="text-lg text-muted">{i18n.t('onboarding.mnemonicCheck')}</p>
@@ -104,7 +116,7 @@
 		submitLabel={i18n.t('onboarding.create')}
 		{busy}
 		error={createError}
-		onback={() => (step = 'quiz')}
+		onback={back}
 		onsubmit={create}
 	/>
 {/if}
