@@ -19,12 +19,11 @@
 	let password = $state('');
 	let confirm = $state('');
 	let visible = $state(false);
-	let leftPassword = $state(false);
 
 	const problems = $derived(checkNewPassword(password, confirm));
 	const ready = $derived(!problems.password && !problems.confirm && confirm !== '');
-	// The length rule is stated in the hint up front; the error appears only once the person has left the field.
-	const passwordError = $derived(leftPassword && password ? problems.password : null);
+	// The length rule is in the hint from the start; it becomes an error as soon as something shorter is typed.
+	const passwordError = $derived(password ? problems.password : null);
 	const confirmError = $derived(confirm ? problems.confirm : null);
 
 	function submit() {
@@ -56,7 +55,6 @@
 			error={passwordError ? i18n.error(passwordError) : ''}
 			trailing={toggle}
 			bind:value={password}
-			onblur={() => (leftPassword = true)}
 		/>
 		<Field
 			label={i18n.t('onboarding.passwordConfirm')}

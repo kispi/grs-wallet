@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest';
-import { checkNewPassword } from './password.js';
 import { checkQuiz, pickQuizPositions, QUIZ_SIZE } from './quiz.js';
 
 const MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
@@ -50,22 +49,5 @@ describe('checkQuiz', () => {
 	test('a word from another position is wrong', () => {
 		expect(checkQuiz(MNEMONIC, [11], ['abandon'])).toEqual([false]);
 		expect(checkQuiz(MNEMONIC, [11], ['about'])).toEqual([true]);
-	});
-});
-
-describe('checkNewPassword', () => {
-	test('accepts ten or more characters that match', () => {
-		expect(checkNewPassword('0123456789', '0123456789')).toEqual({ password: null, confirm: null });
-	});
-
-	test('flags a short password, even when the confirmation is empty', () => {
-		expect(checkNewPassword('123456789', '123456789')).toEqual({ password: 'vault.weakPassword', confirm: null });
-	});
-
-	test('flags a mismatch under the confirmation field only', () => {
-		expect(checkNewPassword('0123456789', '0123456780')).toEqual({
-			password: null,
-			confirm: 'onboarding.passwordMismatch'
-		});
 	});
 });

@@ -13,7 +13,8 @@
 
 	let { onback }: { onback: () => void } = $props();
 
-	// The phrase lives only here: not in a store, storage, the URL or history. It is dropped when the screen goes away.
+	// The phrase lives only here: not in a store, storage, the URL or history. The reference is released when the
+	// wallet is created or the screen goes away; JavaScript cannot scrub the string from memory, so that is all we can do.
 	let mnemonic = $state(generateMnemonic());
 	const words = $derived(mnemonic.split(' '));
 	const positions = pickQuizPositions(Math.random);
@@ -39,6 +40,8 @@
 		busy = true;
 		try {
 			await wallet.create(mnemonic, password);
+			mnemonic = '';
+			answers = [];
 			// The page switches away once the wallet is ready, which unmounts this screen.
 		} catch (e) {
 			toast.error(i18n.error(e));
@@ -82,6 +85,7 @@
 					label={i18n.t('onboarding.wordNumber', { number: position + 1 })}
 					autocomplete="off"
 					autocapitalize="none"
+					autocorrect="off"
 					spellcheck={false}
 					error={wrong[i] ? i18n.t('onboarding.quizWrong') : ''}
 					bind:value={answers[i]}

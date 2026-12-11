@@ -7,11 +7,11 @@ export interface PasswordProblems {
 	confirm: 'onboarding.passwordMismatch' | null;
 }
 
-/** Problems to show under each password field. A mismatch is only reported once the password itself is long enough. */
+/** Problems to show under each password field. The caller decides when a field has been touched enough to show them. */
 export function checkNewPassword(password: string, confirm: string): PasswordProblems {
 	const short = [...password.normalize('NFKC')].length < MIN_PASSWORD_LENGTH;
 	return {
 		password: short ? 'vault.weakPassword' : null,
-		confirm: !short && password !== confirm ? 'onboarding.passwordMismatch' : null
+		confirm: password !== confirm ? 'onboarding.passwordMismatch' : null
 	};
 }

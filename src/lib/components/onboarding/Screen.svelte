@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { i18n } from '#lib/i18n.svelte.js';
 
 	interface Props {
@@ -17,6 +17,14 @@
 	}
 
 	let { title, caption, onback, onsubmit, busy = false, children, footer }: Props = $props();
+
+	let heading: HTMLHeadingElement;
+
+	// Every step is a fresh Screen: start at the top with the heading focused, so keyboard and screen-reader users keep their place.
+	onMount(() => {
+		heading.focus({ preventScroll: true });
+		window.scrollTo(0, 0);
+	});
 
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
@@ -42,7 +50,7 @@
 			{#if caption}
 				<p class="text-base font-medium text-muted">{caption}</p>
 			{/if}
-			<h1 class="text-3xl font-bold">{title}</h1>
+			<h1 bind:this={heading} tabindex="-1" class="text-3xl font-bold outline-none">{title}</h1>
 		</div>
 		{@render children()}
 	</main>

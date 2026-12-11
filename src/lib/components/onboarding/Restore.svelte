@@ -16,9 +16,13 @@
 	let text = $state('');
 	let step = $state<'words' | 'password'>('words');
 	let busy = $state(false);
+	/** Guards against a second submit while the replace confirmation is open (busy is not shown yet). */
+	let submitting = false;
 
 	const errorCode = $derived(liveMnemonicError(text));
 	const wordCount = $derived(normalizeMnemonic(text).split(' ').filter(Boolean).length);
+	/** A word count that is no valid phrase length is explained, though the live check stays quiet while typing. */
+	const countHint = $derived(!errorCode && wordCount > 12 && ![15, 18, 21, 24].includes(wordCount) ? ('mnemonic.wordCount' as const) : null);
 	const valid = $derived.by(() => {
 		try {
 			parseMnemonic(text);
@@ -33,8 +37,8 @@
 	});
 
 	async function restore(password: string) {
-		if (busy) return;
-		busy = true;
+		if (submitting) return;
+		submitting = true;
 		try {
 			if (replacing) {
 				const ok = await modal.confirm({
@@ -43,16 +47,17 @@
 					message: i18n.t('onboarding.replaceMessage'),
 					confirmText: i18n.t('onboarding.replaceConfirm')
 				});
-				if (!ok) {
-					busy = false;
-					return;
-				}
+				if (!ok) return;
 			}
+			busy = true;
 			await wallet.create(text, password);
+			text = '';
 			// The page switches away once the wallet is ready, which unmounts this screen.
 		} catch (e) {
 			toast.error(i18n.error(e));
 			busy = false;
+		} finally {
+			submitting = false;
 		}
 	}
 </script>
@@ -77,7 +82,7 @@
 				bind:value={text}
 			></textarea>
 			<div id="restore-words-info" class="flex min-h-6 justify-between gap-3 text-base">
-				<p role="alert" class="text-danger">{errorCode ? i18n.error(errorCode) : ''}</p>
+				<p role="alert" class="text-danger">{errorCode || countHint ? i18n.error(errorCode ?? countHint) : ''}</p>
 				<p class="shrink-0 text-muted">{wordCount ? i18n.t('onboarding.wordCount', { count: wordCount }) : ''}</p>
 			</div>
 		</div>
