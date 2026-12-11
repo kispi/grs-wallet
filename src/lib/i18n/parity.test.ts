@@ -50,8 +50,8 @@ describe('error codes', () => {
 			// `code = 'a.b' as const`
 			for (const m of text.matchAll(/\bcode\s*=\s*'([\w.]+)'/g)) codes.add(m[1]);
 		}
-		// Guard against the scan silently finding nothing.
-		expect(codes.size).toBeGreaterThanOrEqual(19);
+		// Guard against the scan silently finding nothing: 23 codes existed when this was written.
+		expect(codes.size).toBeGreaterThanOrEqual(23);
 		for (const code of codes) {
 			expect(en, code).toHaveProperty(['errors.' + code]);
 			expect(ko, code).toHaveProperty(['errors.' + code]);
