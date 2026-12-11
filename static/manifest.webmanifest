@@ -4,7 +4,10 @@
 	"description": "A self-custody Groestlcoin wallet that runs in your browser.",
 	"start_url": "/",
 	"scope": "/",
+	"id": "/",
 	"display": "standalone",
+	"orientation": "portrait",
+	"categories": ["finance"],
 	"background_color": "#040d15",
 	"theme_color": "#040d15",
 	"icons": [
