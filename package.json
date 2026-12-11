@@ -27,6 +27,7 @@
 		"@tailwindcss/vite": "^4.3.5",
 		"@types/node": "^24.19.5",
 		"bech32": "^2.0.0",
+		"bip32": "^5.0.1",
 		"bs58grscheck": "^3.0.1",
 		"fake-indexeddb": "^6.2.9",
 		"groestlcoinjs-lib": "^6.1.5",
