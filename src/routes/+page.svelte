@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { i18n } from '#lib/i18n.svelte.js';
 	import { wallet } from '#lib/wallet/wallet.svelte.js';
+	import Home from '#lib/components/Home.svelte';
 	import Create from '#lib/components/onboarding/Create.svelte';
 	import Restore from '#lib/components/onboarding/Restore.svelte';
 	import Welcome from '#lib/components/onboarding/Welcome.svelte';
@@ -39,8 +40,5 @@
 		<Welcome oncreate={() => (screen = 'create')} onrestore={() => (screen = 'restore')} />
 	{/if}
 {:else if wallet.phase === 'ready'}
-	<!-- The home screen replaces this placeholder. -->
-	<main class="p-6">
-		<h1 class="text-2xl font-semibold">{i18n.t('app.name')}</h1>
-	</main>
+	<Home />
 {/if}
