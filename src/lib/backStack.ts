@@ -1,3 +1,5 @@
+import { touch } from '#lib/pristine.js';
+
 /**
  * What the browser's Back button does inside the app. Screens, steps and sheets are not routes, so each one
  * that has something to undo registers a consumer; the layer owns ONE history entry while at least one
@@ -86,6 +88,7 @@ export function createBackStack(effects: BackStackEffects): BackStack {
 		},
 
 		push(consumer) {
+			touch(); // a sheet, an onboarding step or a send step: the session is no longer untouched
 			consumers.push(consumer);
 			sync();
 			return () => {

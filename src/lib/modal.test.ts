@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest';
-import { DRAG_CLOSE_PX, mayDismiss, modal, shouldCloseSheet } from '#lib/modal.svelte.js';
+import { mayDismiss, modal } from '#lib/modal.svelte.js';
 
 // Stand-in component: the stack only stores it, nothing renders in the node test environment.
 const Dummy = (() => {}) as never;
@@ -105,12 +105,10 @@ test('alert accepts a string or an object and resolves void', async () => {
 	await expect(b).resolves.toBeUndefined();
 });
 
-test('a sheet closes only when dragged past 80px, and never for prevent-close modals', () => {
-	expect(DRAG_CLOSE_PX).toBe(80);
-	expect(shouldCloseSheet(79, {})).toBe(false);
-	expect(shouldCloseSheet(80, {})).toBe(false);
-	expect(shouldCloseSheet(81, {})).toBe(true);
-	expect(shouldCloseSheet(500, { preventCloseOnClickBackdrop: true })).toBe(false);
+test('drag and handle taps follow the escape rule, not the backdrop rule', () => {
+	expect(mayDismiss('drag', { locked: false, options: {} })).toBe(true);
+	expect(mayDismiss('drag', { locked: false, options: { preventCloseOnClickBackdrop: true } })).toBe(true);
+	expect(mayDismiss('drag', { locked: false, options: { preventCloseOnEscape: true } })).toBe(false);
 });
 
 test('setLocked flips the flag of the named modal only', () => {
@@ -135,7 +133,8 @@ test('a locked modal ignores every user dismissal; unlocked follows the options'
 		expect(mayDismiss(via, locked), `locked ${via}`).toBe(false);
 	}
 	expect(mayDismiss('backdrop', noBackdrop)).toBe(false);
-	expect(mayDismiss('drag', noBackdrop)).toBe(false);
+	expect(mayDismiss('drag', noBackdrop)).toBe(true);
+	expect(mayDismiss('drag', noEscape)).toBe(false);
 	expect(mayDismiss('escape', noBackdrop)).toBe(true);
 	expect(mayDismiss('back', noBackdrop)).toBe(true);
 	expect(mayDismiss('escape', noEscape)).toBe(false);
@@ -160,9 +159,8 @@ test('closeAll settles every modal, locked ones included, and empties the stack'
 	await expect(b).resolves.toBeUndefined();
 });
 
-test('a locked sheet is not closed by a long drag', () => {
-	expect(shouldCloseSheet(DRAG_CLOSE_PX + 1, { locked: true, options: {} })).toBe(false);
-	expect(shouldCloseSheet(DRAG_CLOSE_PX + 1, { locked: false, options: {} })).toBe(true);
+test('a locked sheet is not closed by a drag', () => {
+	expect(mayDismiss('drag', { locked: true, options: {} })).toBe(false);
 });
 
 test('the component itself can still close a locked modal', async () => {

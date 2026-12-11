@@ -13,11 +13,14 @@
 	let {
 		onback,
 		replacing = false,
+		newPassword = false,
 		ondone
 	}: {
 		onback: () => void;
 		/** An existing wallet will be overwritten. */
 		replacing?: boolean;
+		/** Entered from "forgot your password": the same wallet gets a new password. */
+		newPassword?: boolean;
 		/** Called once the wallet is restored, for callers whose screen does not change by itself. */
 		ondone?: () => void;
 	} = $props();
@@ -86,9 +89,9 @@
 </script>
 
 {#if step === 'words'}
-	<Screen title={i18n.t('onboarding.restoreTitle')} onback={back} onsubmit={() => valid && (step = 'password')}>
+	<Screen title={newPassword ? i18n.t('onboarding.restoreNewPasswordTitle') : i18n.t('onboarding.restoreTitle')} onback={back} onsubmit={() => valid && (step = 'password')}>
 		<div class="flex flex-col gap-2">
-			<label for="restore-words" class="tx-label">{i18n.t('onboarding.restoreHint')}</label>
+			<label for="restore-words" class="tx-label">{newPassword ? i18n.t('onboarding.restoreNewPasswordHint') : i18n.t('onboarding.restoreHint')}</label>
 			<textarea
 				id="restore-words"
 				rows="5"

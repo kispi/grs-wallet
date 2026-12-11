@@ -22,7 +22,7 @@ Because the wallet is non-custodial, nobody can recover your funds or reset your
 
 ## If the app is stuck on an old version
 
-The app installs a service worker so it opens offline. When a new version is ready, a banner offers a Reload button. If the app still shows an old version, or looks broken after an update, clear it in your browser: open the site settings for this address, clear the site data (storage and cache) and remove the service worker (in desktop browsers: developer tools, Application, Service Workers, Unregister), then reload. Your wallet is stored in the same site data, so make sure your recovery phrase is backed up before clearing it; clearing only the cache and the service worker keeps the wallet.
+The app installs a service worker so it opens offline. A new version is applied when you open the app: if one is ready in the first seconds, before you have done anything, the app switches to it and reloads once by itself. If it arrives while you are using the app, a banner offers a Reload button and nothing reloads until you press it. If the app still shows an old version, or looks broken after an update, clear it in your browser: open the site settings for this address, clear the site data (storage and cache) and remove the service worker (in desktop browsers: developer tools, Application, Service Workers, Unregister), then reload. Your wallet is stored in the same site data, so make sure your recovery phrase is backed up before clearing it; clearing only the cache and the service worker keeps the wallet.
 
 ## Verify what is deployed
 

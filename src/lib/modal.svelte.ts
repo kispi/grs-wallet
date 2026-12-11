@@ -20,24 +20,18 @@ export interface ModalEntry {
 	resolve(value: unknown): void;
 }
 
-/** A bottom sheet dragged down further than this many pixels closes. */
-export const DRAG_CLOSE_PX = 80;
-
 export type DismissVia = 'backdrop' | 'escape' | 'drag' | 'back';
 
 /** Whether a user dismissal may close a modal. A locked modal ignores all of them, Back included. */
 export function mayDismiss(via: DismissVia, modal: { locked: boolean; options: ModalOptions }): boolean {
 	if (modal.locked) return false;
+	// A drag or a tap on the handle is deliberate, unlike a stray backdrop tap, so only the sheets that close
+	// through their own button (preventCloseOnEscape) refuse it.
+	if (via === 'drag') return !modal.options.preventCloseOnEscape;
 	if (via === 'escape') return !modal.options.preventCloseOnEscape;
 	// A sheet that is only meant to close through its own button (preventCloseOnEscape) is not closed by Back either.
 	if (via === 'back') return !modal.options.preventCloseOnEscape;
 	return !modal.options.preventCloseOnClickBackdrop;
-}
-
-/** Whether releasing a sheet dragged down by `dy` pixels should dismiss it. */
-export function shouldCloseSheet(dy: number, modal: { locked?: boolean; options: ModalOptions } | ModalOptions): boolean {
-	const m = 'options' in modal ? modal : { options: modal };
-	return dy > DRAG_CLOSE_PX && mayDismiss('drag', { locked: m.locked ?? false, options: m.options });
 }
 
 let counter = 0;

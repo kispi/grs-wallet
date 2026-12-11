@@ -23,9 +23,14 @@
 
 	/** Restoring another wallet over the current one, started from settings. */
 	let restoring = $state(false);
+	/** The restore flow was entered from "forgot your password". */
+	let forgot = $state(false);
 
 	async function openSettings() {
-		if ((await modal.show(ModalSettings)) === 'restore') restoring = true;
+		if ((await modal.show(ModalSettings)) === 'restore') {
+			forgot = false;
+			restoring = true;
+		}
 	}
 
 	// A fresh onboarding after a wipe starts at the welcome screen, not wherever the last one ended. A start-up failure
@@ -43,6 +48,7 @@
 		untrack(() => {
 			restoreRequest.take();
 			modal.closeAll();
+			forgot = true;
 			restoring = true;
 		});
 	});
@@ -88,7 +94,7 @@
 	{/if}
 {:else if wallet.phase === 'ready'}
 	{#if restoring}
-		<Restore replacing onback={() => (restoring = false)} ondone={() => (restoring = false)} />
+		<Restore replacing newPassword={forgot} onback={() => (restoring = false)} ondone={() => (restoring = false)} />
 	{:else}
 		<Home onsend={() => openSend()} onsettings={openSettings} />
 	{/if}
