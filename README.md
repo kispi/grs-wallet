@@ -38,6 +38,8 @@ Other ways, and the honest limits of all of them, are in [SECURITY.md](SECURITY.
 
 The single-file build routes by `#`, has no service worker, and web payment links (`/pay`) do not apply to it (`index.html#/pay#groestlcoin:…` works). Releases are made by `npm run deploy` from a pushed `v*` tag; `npm run make-release` writes `build/release.json`, `dist/grs-wallet-<tag>.html` and `dist/SHA256SUMS`.
 
+Self-hosting: `deploy/infra.yml` is a CloudFormation template for the hosting stack (private S3 bucket, CloudFront with the required security headers and error mapping). The Route 53 alias records are not part of it.
+
 ## Logo
 
 The Groestlcoin logo belongs to the Groestlcoin project (artwork from [github.com/Groestlcoin/groestlcoin](https://github.com/Groestlcoin/groestlcoin), an MIT-licensed project). This wallet is an independent project and is not affiliated with or endorsed by it.

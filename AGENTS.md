@@ -44,6 +44,7 @@
   - 응답 헤더 정책(앱 안이나 meta CSP로는 줄 수 없는 것): `Content-Security-Policy: frame-ancestors 'none'`과 `X-Frame-Options: DENY`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`. **`Permissions-Policy`는 카메라를 `self`에 허용해야 한다**(`camera=(self)`, 붙여넣기 버튼 때문에 `clipboard-read=(self)`·`clipboard-write=(self)`도). `camera=()`나 `clipboard-read=()`를 보내면 QR 스캐너와 붙여넣기가 멈춘다.
   - **헤더 CSP에 `script-src`·`default-src`를 넣지 않는다.** 빌드마다 인라인 스크립트 해시를 담은 meta CSP가 있고, 헤더 CSP는 그것과 교집합이 되어 해시를 깨뜨린다. `Service-Worker-Allowed`나 CORS 헤더도 두지 않는다.
   - 버킷에서 `_app/immutable/`를 지우지 않는다(`--delete`·수명 주기 만료 금지). 열려 있는 탭과 이전 서비스 워커 캐시가 옛 청크를 계속 읽는다. 사이트는 `wss:` 연결을 쓴다(사용자가 서버를 바꿀 수 있으므로 CSP는 모든 `wss:`를 허용한다).
+- **인프라는 `deploy/infra.yml`이 기술하고 CloudFormation 스택(`grs-wallet`, 다른 정적 사이트 스택과 같은 형태: `Bucket`·`BucketPolicy`·`AccessControl`·`Headers`·`Distribution`)이 관리한다.** S3 버킷·버킷 정책·OAC·응답 헤더 정책·캐시 정책·배포판이 스택 안에 있고(import로 들여왔고 전부 `Retain`), 인프라를 바꿀 때는 템플릿을 고치고 변경 세트를 만들어 내용을 확인한 뒤 스택을 갱신한다(콘솔·CLI로 라이브 리소스를 직접 고치지 않는다. 드리프트 감지로 템플릿과 어긋났는지 본다). 파라미터 값(도메인·인증서 ARN·버킷 이름)은 레포에 두지 않는다. 스택 밖에 있는 것: Route 53 별칭 레코드(A·AAAA, `AWS::Route53::RecordSet`은 import를 지원하지 않는다. 대상은 배포판 도메인)와 us-east-1의 ACM 인증서(파라미터로 받는다).
 - **GitHub Actions에 의존하지 않는다.** 배포는 로컬에서 `npm run deploy`로 한다. origin/main과 같은 커밋(태그된 커밋)만 올리고, 배포 뒤 헬스체크까지 확인한다.
 - **문서만 바꾼 변경도 끝까지 푸시한다.**
 - PR 본문과 커밋 본문은 영어, 커밋은 conventional 스타일로 쓴다.

@@ -1,0 +1,163 @@
+# Static hosting for the GRS wallet: a private S3 bucket behind CloudFront.
+# Same shape as the other static-site stacks (Bucket, BucketPolicy, AccessControl,
+# Headers, Distribution; stack name = app name); the differences below are
+# needed by this site.
+#
+# Differences from those templates:
+# - DeletionPolicy/UpdateReplacePolicy are Retain (production, and an import
+#   requires one): deleting the stack never deletes the site.
+# - OAC, headers policy, cache policy and the distribution Comment have static
+#   names equal to the live values: changing them would replace or modify live
+#   resources, so they are not "!Ref AWS::StackName".
+# - Not managed here: the Route 53 alias records (A and AAAA) for DomainName,
+#   because AWS::Route53::RecordSet cannot be imported into a stack; they point
+#   at the distribution domain (keep them outside the stack). The ACM
+#   certificate (us-east-1) is also created outside and passed in.
+Parameters:
+  BucketName:
+    Type: String
+  # --- additions for this site: custom domain ---
+  DomainName:
+    Type: String
+    Description: Site host name served by CloudFront (the distribution alias).
+  CertificateArn:
+    Type: String
+    Description: ACM certificate ARN for DomainName. Must live in us-east-1.
+Resources:
+  # No lifecycle rule on purpose: never expire or delete _app/immutable/ (open
+  # tabs and old service workers keep reading old chunks).
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Ref BucketName
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      # Also set on the live bucket (matches the drift check).
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - BucketKeyEnabled: false
+            ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    DependsOn: Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Bucket: !Ref BucketName
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowCloudFrontRead
+            Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub arn:aws:s3:::${BucketName}/*
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}
+  AccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      OriginAccessControlConfig:
+        Name: grs-wallet-oac
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+  # Headers the app cannot set itself (a meta CSP cannot do frame-ancestors).
+  # Do NOT add script-src/default-src to the header CSP: the build's meta CSP
+  # carries inline-script hashes and the two would intersect and break them.
+  # Permissions-Policy must allow camera/clipboard for self (QR scanner, paste).
+  Headers:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: grs-wallet-security-headers
+        Comment: GRS wallet security headers
+        SecurityHeadersConfig:
+          ContentSecurityPolicy: { ContentSecurityPolicy: "frame-ancestors 'none'", Override: true }
+          ContentTypeOptions: { Override: true }
+          FrameOptions: { FrameOption: DENY, Override: true }
+          ReferrerPolicy: { ReferrerPolicy: no-referrer, Override: true }
+          StrictTransportSecurity: { AccessControlMaxAgeSec: 63072000, IncludeSubdomains: false, Preload: false, Override: true }
+        CustomHeadersConfig:
+          Items:
+            - { Header: Permissions-Policy, Value: 'camera=(self), clipboard-read=(self), clipboard-write=(self), microphone=(), geolocation=(), payment=(), usb=()', Override: true }
+            - { Header: Cross-Origin-Opener-Policy, Value: same-origin, Override: true }
+            - { Header: Cross-Origin-Resource-Policy, Value: same-origin, Override: true }
+  # --- addition for this site: the other stacks use Managed-CachingOptimized ---
+  # Follow the origin's Cache-Control (deploy.sh writes it as object metadata):
+  # min TTL must stay 0 so "no-cache" files are revalidated.
+  CachePolicy:
+    Type: AWS::CloudFront::CachePolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      CachePolicyConfig:
+        Name: grs-wallet-origin-cache-control
+        Comment: Follow origin Cache-Control
+        MinTTL: 0
+        DefaultTTL: 0
+        MaxTTL: 31536000
+        ParametersInCacheKeyAndForwardedToOrigin:
+          EnableAcceptEncodingGzip: true
+          EnableAcceptEncodingBrotli: true
+          HeadersConfig: { HeaderBehavior: none }
+          CookiesConfig: { CookieBehavior: none }
+          QueryStringsConfig: { QueryStringBehavior: none }
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      DistributionConfig:
+        Comment: GRS wallet
+        Enabled: true
+        DefaultRootObject: 200.html
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_200
+        # --- additions for this site: custom domain ---
+        Aliases: [!Ref DomainName]
+        ViewerCertificate:
+          AcmCertificateArn: !Ref CertificateArn
+          MinimumProtocolVersion: TLSv1.2_2021
+          SslSupportMethod: sni-only
+        Origins:
+          - Id: site
+            DomainName: !Sub ${BucketName}.s3.${AWS::Region}.amazonaws.com
+            OriginAccessControlId: !Ref AccessControl
+            S3OriginConfig: { OriginAccessIdentity: '' }
+        DefaultCacheBehavior:
+          TargetOriginId: site
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: !Ref CachePolicy
+          ResponseHeadersPolicyId: !Ref Headers
+        # SPA fallback. The private bucket answers 403 for a missing key, so
+        # both 403 and 404 must map to the app shell with status 200. The
+        # error TTL must stay at 10 s or less.
+        CustomErrorResponses:
+          - { ErrorCode: 403, ResponseCode: 200, ResponsePagePath: /200.html, ErrorCachingMinTTL: 10 }
+          - { ErrorCode: 404, ResponseCode: 200, ResponsePagePath: /200.html, ErrorCachingMinTTL: 10 }
+Outputs:
+  # The other stacks output the CloudFront URL; this site has an alias, so the
+  # URL is the alias. The distribution domain (target of the Route 53 alias
+  # records) is not output: it is the distribution's own domain name.
+  Url:
+    Value: !Sub https://${DomainName}
+  DistributionId:
+    Value: !Ref Distribution
