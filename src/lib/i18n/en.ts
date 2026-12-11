@@ -126,6 +126,18 @@ export const en = {
 	'settings.deleteWallet': 'Delete wallet',
 	'settings.deleteWarning': 'This removes the wallet from this device. You can only get it back with your recovery words.',
 	'settings.deleteConfirm': 'Delete it',
+	'settings.save': 'Save',
+	'settings.checking': 'Checking…',
+	'settings.serverSaved': 'Server saved',
+	'settings.serverPrivacy': "The server you choose can see this wallet's addresses and balance.",
+	'settings.restoreOther': 'Restore with other words',
+	'settings.version': 'Version',
+	'settings.source': 'Source code',
+	'settings.mnemonicPassword': 'Enter your password to see your recovery words.',
+	'settings.mnemonicWarning': 'These words are the only way to get your coins back. Anyone who sees them can take your coins.',
+	'settings.deleteTitle': 'Delete this wallet?',
+	'settings.deleteLost': 'Without your recovery words, the coins in this wallet are gone for good.',
+	'settings.deletePassword': 'Enter your password to delete the wallet.',
 
 	'camera.title': 'Scan QR code',
 	'errors.camera.denied': 'Camera access is blocked. Allow it in your browser settings, or paste the address instead.',
@@ -156,7 +168,8 @@ export const en = {
 	'errors.backend.rejected': 'The network refused this payment',
 	'errors.storage.unavailable': 'Cannot save on this device. Turn off private browsing and try again.',
 	'errors.wallet.corrupt': "The saved wallet on this device can't be read. You can restore it with your recovery words.",
-	'errors.settings.serverUrl': 'The server address must start with wss://'
+	'errors.settings.serverUrl': 'The server address must start with wss://',
+	'errors.settings.serverUnreachable': 'Could not connect to this server. Nothing was changed.'
 } as const;
 
 export type Dictionary = Record<keyof typeof en, string>;

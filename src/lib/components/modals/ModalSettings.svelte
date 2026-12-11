@@ -1,0 +1,159 @@
+<script lang="ts">
+	import { DEFAULT_SERVER } from '#lib/backend/types.js';
+	import { probeServer } from '#lib/backend/probe.js';
+	import { i18n, type Locale } from '#lib/i18n.svelte.js';
+	import { modal } from '#lib/modal.svelte.js';
+	import { validateServerUrl } from '#lib/serverUrl.js';
+	import { settings } from '#lib/settings.svelte.js';
+	import { toast } from '#lib/toast.svelte.js';
+	import { wallet } from '#lib/wallet/wallet.svelte.js';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Field from '#lib/components/ui/Field.svelte';
+	import ModalMnemonic from './ModalMnemonic.svelte';
+
+	/** Closing with `'restore'` asks the page to open the restore screen. */
+	let { close }: { close: (value?: unknown) => void } = $props();
+
+	const SOURCE_URL = 'https://github.com/kispi/grs-wallet';
+	const LOCALES: { code: Locale; label: string }[] = [
+		{ code: 'ko', label: 'settings.languageKo' },
+		{ code: 'en', label: 'settings.languageEn' }
+	];
+
+	let serverText = $state(settings.serverUrl);
+	let serverError = $state('');
+	let checking = $state(false);
+	const changed = $derived(serverText.trim() !== settings.serverUrl);
+
+	async function saveServer() {
+		const url = validateServerUrl(serverText);
+		if (!url) {
+			serverError = i18n.error('settings.serverUrl');
+			return;
+		}
+		serverError = '';
+		checking = true;
+		try {
+			if (!(await probeServer(url))) {
+				serverError = i18n.error('settings.serverUnreachable');
+				return;
+			}
+			apply(url);
+		} finally {
+			checking = false;
+		}
+	}
+
+	function apply(url: string) {
+		settings.serverUrl = url;
+		serverText = url;
+		wallet.reconnect();
+		toast.success(i18n.t('settings.serverSaved'));
+	}
+
+	// The built-in server is known, so going back to it is never blocked by a probe.
+	function useDefault() {
+		serverError = '';
+		apply(DEFAULT_SERVER);
+	}
+
+	async function showMnemonic() {
+		const password = await modal.password({ message: i18n.t('settings.mnemonicPassword') });
+		if (password === null) return;
+		try {
+			const mnemonic = await wallet.revealMnemonic(password);
+			await modal.show(ModalMnemonic, { mnemonic }, { preventCloseOnClickBackdrop: true, preventCloseOnEscape: true });
+		} catch (e) {
+			toast.error(i18n.error(e));
+		}
+	}
+
+	async function deleteWallet() {
+		const ok = await modal.confirm({
+			danger: true,
+			title: i18n.t('settings.deleteTitle'),
+			message: `${i18n.t('settings.deleteWarning')}\n\n${i18n.t('settings.deleteLost')}`,
+			confirmText: i18n.t('settings.deleteConfirm')
+		});
+		if (!ok) return;
+		const password = await modal.password({ message: i18n.t('settings.deletePassword') });
+		if (password === null) return;
+		try {
+			await wallet.wipe(password);
+			close();
+		} catch (e) {
+			toast.error(i18n.error(e));
+		}
+	}
+
+	const rowClass = 'flex min-h-14 w-full items-center justify-between rounded-xl px-2 text-lg font-medium active:bg-line/60';
+</script>
+
+<div class="flex flex-col gap-6">
+	<h2 data-modal-title class="text-2xl font-bold">{i18n.t('settings.title')}</h2>
+
+	<div role="group" aria-label={i18n.t('settings.language')} class="flex flex-col gap-2">
+		<span class="text-base font-medium text-muted">{i18n.t('settings.language')}</span>
+		<div class="flex gap-2">
+			{#each LOCALES as l (l.code)}
+				<button
+					type="button"
+					aria-pressed={i18n.locale === l.code}
+					class="min-h-12 flex-1 rounded-xl border px-2 text-base font-semibold {i18n.locale === l.code
+						? 'border-accent bg-accent-soft text-accent'
+						: 'border-line text-muted'}"
+					onclick={() => i18n.setLocale(l.code)}
+				>
+					{i18n.t(l.label)}
+				</button>
+			{/each}
+		</div>
+	</div>
+
+	<form
+		class="flex flex-col gap-1"
+		onsubmit={(e) => {
+			e.preventDefault();
+			if (changed && !checking) void saveServer();
+		}}
+	>
+		<Field
+			label={i18n.t('settings.server')}
+			bind:value={serverText}
+			error={serverError}
+			inputmode="url"
+			autocomplete="off"
+			autocapitalize="none"
+			spellcheck={false}
+			placeholder={DEFAULT_SERVER}
+			oninput={() => (serverError = '')}
+		/>
+		<p class="-mt-1 mb-2 text-base text-muted">{i18n.t('settings.serverHint')} {i18n.t('settings.serverPrivacy')}</p>
+		<div class="flex flex-col gap-2">
+			<Button type="submit" variant="secondary" loading={checking} disabled={!changed}>
+				{i18n.t('settings.save')}
+			</Button>
+			{#if settings.serverUrl !== DEFAULT_SERVER || serverText !== DEFAULT_SERVER}
+				<Button variant="ghost" disabled={checking} onclick={useDefault}>{i18n.t('settings.serverDefault')}</Button>
+			{/if}
+		</div>
+	</form>
+
+	<div class="flex flex-col">
+		<button type="button" class={rowClass} onclick={showMnemonic}>
+			{i18n.t('settings.showMnemonic')}<span class="text-muted" aria-hidden="true">›</span>
+		</button>
+		<button type="button" class={rowClass} onclick={() => close('restore')}>
+			{i18n.t('settings.restoreOther')}<span class="text-muted" aria-hidden="true">›</span>
+		</button>
+	</div>
+
+	<Button variant="danger" onclick={deleteWallet}>{i18n.t('settings.deleteWallet')}</Button>
+
+	<div class="flex flex-col items-center gap-1 text-base text-muted">
+		<p>{i18n.t('settings.version')} {__APP_VERSION__} ({__APP_COMMIT__})</p>
+		<a class="underline" href={SOURCE_URL} target="_blank" rel="noopener noreferrer">{i18n.t('settings.source')}</a>
+	</div>
+
+	<Button variant="ghost" onclick={() => close()}>{i18n.t('common.close')}</Button>
+</div>

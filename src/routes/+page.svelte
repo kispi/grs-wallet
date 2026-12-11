@@ -6,6 +6,7 @@
 	import { wallet } from '#lib/wallet/wallet.svelte.js';
 	import Home from '#lib/components/Home.svelte';
 	import ModalSend from '#lib/components/modals/ModalSend.svelte';
+	import ModalSettings from '#lib/components/modals/ModalSettings.svelte';
 	import Create from '#lib/components/onboarding/Create.svelte';
 	import Restore from '#lib/components/onboarding/Restore.svelte';
 	import Welcome from '#lib/components/onboarding/Welcome.svelte';
@@ -18,6 +19,18 @@
 	// Closing by a tap outside would throw away a half-filled payment, so the sheet only closes on purpose.
 	const openSend = (initial?: Payment) =>
 		void modal.show(ModalSend, { initial }, { preventCloseOnClickBackdrop: true });
+
+	/** Restoring another wallet over the current one, started from settings. */
+	let restoring = $state(false);
+
+	async function openSettings() {
+		if ((await modal.show(ModalSettings)) === 'restore') restoring = true;
+	}
+
+	// A fresh onboarding after a wipe starts at the welcome screen, not wherever the last one ended.
+	$effect(() => {
+		if (wallet.phase === 'ready') screen = 'welcome';
+	});
 
 	// A /pay link waits here until the wallet exists (after onboarding, if need be). It only fills the sheet in.
 	$effect(() => {
@@ -56,5 +69,9 @@
 		<Welcome oncreate={() => (screen = 'create')} onrestore={() => (screen = 'restore')} />
 	{/if}
 {:else if wallet.phase === 'ready'}
-	<Home onsend={() => openSend()} />
+	{#if restoring}
+		<Restore replacing onback={() => (restoring = false)} ondone={() => (restoring = false)} />
+	{:else}
+		<Home onsend={() => openSend()} onsettings={openSettings} />
+	{/if}
 {/if}

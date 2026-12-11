@@ -10,8 +10,17 @@
 	import PasswordStep from './PasswordStep.svelte';
 	import Screen from './Screen.svelte';
 
-	let { onback, replacing = false }: { onback: () => void; /** An existing wallet will be overwritten. */ replacing?: boolean } =
-		$props();
+	let {
+		onback,
+		replacing = false,
+		ondone
+	}: {
+		onback: () => void;
+		/** An existing wallet will be overwritten. */
+		replacing?: boolean;
+		/** Called once the wallet is restored, for callers whose screen does not change by itself. */
+		ondone?: () => void;
+	} = $props();
 
 	let text = $state('');
 	let step = $state<'words' | 'password'>('words');
@@ -52,7 +61,8 @@
 			busy = true;
 			await wallet.create(text, password);
 			text = '';
-			// The page switches away once the wallet is ready, which unmounts this screen.
+			// During onboarding the page switches away once the wallet is ready, which unmounts this screen.
+			ondone?.();
 		} catch (e) {
 			toast.error(i18n.error(e));
 			busy = false;

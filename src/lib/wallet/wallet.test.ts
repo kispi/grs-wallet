@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BackendError } from '../backend/types.js';
+import { BackendError, DEFAULT_SERVER } from '../backend/types.js';
+import { settings } from '../settings.svelte.js';
 import { decodeAddress, encodeAddress } from '../grs/address.js';
 import { deriveOutput } from '../grs/keys.js';
 import { parseTx, txid } from '../grs/tx.js';
@@ -124,6 +125,40 @@ describe('wallet lifecycle', () => {
 		expect(await w.revealMnemonic(PASSWORD)).toBe(other);
 		expect(await storage.get('pendingBroadcast')).toBeUndefined();
 		expect(w.snapshot).toBeNull();
+	});
+});
+
+describe('reconnect', () => {
+	it('opens a new connection to the server now in settings, and closes the old one', async () => {
+		const urls: string[] = [];
+		const closes: string[] = [];
+		const w = createWallet({
+			createBackend: (url) => {
+				urls.push(url);
+				const c = new FakeChain();
+				c.fund(ownScript('p2wpkh', 0, 0), 100_000n, 100);
+				c.close = () => void closes.push(url);
+				return c;
+			}
+		});
+		await w.init();
+		await w.create(TEST_MNEMONIC, PASSWORD);
+		const before = urls.length;
+		settings.serverUrl = 'wss://other.example.test:50004';
+		w.reconnect();
+		expect(urls.slice(before)).toEqual(['wss://other.example.test:50004']);
+		expect(closes).toContain(urls[before - 1]);
+		await w.refresh();
+		expect(w.connection).toBe('connected');
+		settings.serverUrl = DEFAULT_SERVER;
+	});
+
+	it('does nothing before a wallet exists', async () => {
+		const create = vi.fn(() => chain);
+		const w = createWallet({ createBackend: create });
+		await w.init();
+		w.reconnect();
+		expect(create).not.toHaveBeenCalled();
 	});
 });
 

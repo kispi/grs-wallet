@@ -1,4 +1,5 @@
 import { DEFAULT_SERVER } from './backend/types.js';
+import { validateServerUrl } from './serverUrl.js';
 
 export type Locale = 'ko' | 'en';
 
@@ -10,14 +11,6 @@ export class SettingsError extends Error {
 	constructor() {
 		super('settings.serverUrl');
 		this.name = 'SettingsError';
-	}
-}
-
-function isWss(url: string): boolean {
-	try {
-		return new URL(url).protocol === 'wss:';
-	} catch {
-		return false;
 	}
 }
 
@@ -44,7 +37,8 @@ class Settings {
 			const lang = globalThis.navigator?.language ?? '';
 			this.#locale = lang.toLowerCase().startsWith('ko') ? 'ko' : 'en';
 		}
-		if (typeof s.serverUrl === 'string' && isWss(s.serverUrl)) this.#serverUrl = s.serverUrl;
+		const stored = typeof s.serverUrl === 'string' ? validateServerUrl(s.serverUrl) : null;
+		if (stored) this.#serverUrl = stored;
 	}
 
 	get locale(): Locale {
@@ -59,8 +53,9 @@ class Settings {
 		return this.#serverUrl;
 	}
 	set serverUrl(v: string) {
-		if (!isWss(v)) throw new SettingsError();
-		this.#serverUrl = v;
+		const url = validateServerUrl(v);
+		if (!url) throw new SettingsError();
+		this.#serverUrl = url;
 		this.#save();
 	}
 

@@ -198,6 +198,13 @@ class Wallet {
 		this.#phase = 'empty';
 	}
 
+	/** Connects to the server now in settings, dropping the old connection. Call after the server address changes. */
+	reconnect(): void {
+		if (this.#phase !== 'ready') return;
+		this.#startBackend();
+		void this.refresh().catch(() => {});
+	}
+
 	/** Finishes any unanswered broadcast, then re-syncs. Calls made while one is running join it and trigger a rerun. */
 	refresh(): Promise<void> {
 		if (this.#refreshing) {

@@ -127,6 +127,18 @@ export const ko = {
 	'settings.deleteWallet': '지갑 삭제',
 	'settings.deleteWarning': '이 기기에서 지갑이 지워져요. 복구 단어가 있어야만 다시 가져올 수 있어요.',
 	'settings.deleteConfirm': '삭제할게요',
+	'settings.save': '저장',
+	'settings.checking': '확인하는 중…',
+	'settings.serverSaved': '서버를 저장했어요',
+	'settings.serverPrivacy': '고른 서버는 이 지갑의 주소와 잔액을 볼 수 있어요.',
+	'settings.restoreOther': '다른 복구 단어로 복구',
+	'settings.version': '버전',
+	'settings.source': '소스 코드',
+	'settings.mnemonicPassword': '복구 단어를 보려면 비밀번호를 입력해 주세요.',
+	'settings.mnemonicWarning': '이 단어만이 코인을 되찾는 유일한 방법이에요. 이 단어를 본 사람은 누구나 내 코인을 가져갈 수 있어요.',
+	'settings.deleteTitle': '이 지갑을 삭제할까요?',
+	'settings.deleteLost': '복구 단어가 없으면 이 지갑의 코인은 영영 되찾을 수 없어요.',
+	'settings.deletePassword': '지갑을 삭제하려면 비밀번호를 입력해 주세요.',
 
 	'camera.title': 'QR 코드 스캔',
 	'errors.camera.denied': '카메라를 쓸 수 없어요. 브라우저 설정에서 허용하거나 주소를 붙여넣어 주세요.',
@@ -157,5 +169,6 @@ export const ko = {
 	'errors.backend.rejected': '네트워크가 이 송금을 받아주지 않았어요',
 	'errors.storage.unavailable': '이 기기에 저장할 수 없어요. 시크릿 모드를 끄고 다시 시도해 주세요.',
 	'errors.wallet.corrupt': '이 기기에 저장된 지갑을 읽을 수 없어요. 복구 단어로 다시 만들 수 있어요.',
-	'errors.settings.serverUrl': '서버 주소는 wss://로 시작해야 해요'
+	'errors.settings.serverUrl': '서버 주소는 wss://로 시작해야 해요',
+	'errors.settings.serverUnreachable': '이 서버에 연결할 수 없어요. 아무것도 바꾸지 않았어요.'
 } satisfies Dictionary;
