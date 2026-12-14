@@ -1,6 +1,6 @@
 # GRS Wallet
 
-A non-custodial web wallet for Groestlcoin (GRS). It is a static single-page app: there is no server component, and the browser talks to Electrum servers directly over WebSocket.
+A non-custodial web wallet for Groestlcoin (GRS). It is a static single-page app: there is no server component, and the browser talks to an Electrum server over WebSocket. The default server is a relay run by the operator of the hosted site; it forwards to Groestlcoin's public Electrum servers, so the relay (like the upstream server) can see which addresses your wallet queries. You can set your own `wss://` server in the settings. Details: [SECURITY.md](SECURITY.md).
 
 ## Run
 

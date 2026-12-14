@@ -40,4 +40,11 @@ export interface ChainBackend {
 	onStatus(cb: (s: ConnectionStatus) => void): void;
 }
 
-export const DEFAULT_SERVER = 'wss://electrum1.groestlcoin.org:50004';
+/**
+ * Relay run by the wallet's operator: it terminates TLS with a CA-signed certificate and forwards to Groestlcoin's public
+ * Electrum servers (browsers refuse the self-signed certificate on one of them, and the other one fell behind the chain).
+ */
+export const DEFAULT_SERVER = 'wss://electrum-grs.gravex.app';
+
+/** Earlier built-in defaults. A stored copy of one of these was never a choice, so it follows the current default. */
+export const LEGACY_DEFAULT_SERVERS: readonly string[] = ['wss://electrum1.groestlcoin.org:50004'];
