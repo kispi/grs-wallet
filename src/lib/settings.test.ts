@@ -42,11 +42,12 @@ describe('settings', () => {
 	});
 
 	it('moves a stored legacy default to the current default and does not store the default', () => {
+		vi.stubGlobal('localStorage', fakeStorage());
+		settings.serverUrl = 'wss://example.test:50004'; // leave a different value in memory first
 		const ls = fakeStorage({
 			'grs-wallet:settings': JSON.stringify({ locale: 'en', serverUrl: 'wss://electrum1.groestlcoin.org:50004' })
 		});
 		vi.stubGlobal('localStorage', ls);
-		settings.serverUrl = 'wss://example.test:50004'; // leave a different value in memory first
 		settings.load();
 		expect(settings.serverUrl).toBe(DEFAULT_SERVER);
 		settings.locale = 'ko';
