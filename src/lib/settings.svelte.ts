@@ -1,4 +1,4 @@
-import { DEFAULT_SERVER } from './backend/types.js';
+import { DEFAULT_SERVER, LEGACY_DEFAULT_SERVERS } from './backend/types.js';
 import { validateServerUrl } from './serverUrl.js';
 
 export type Locale = 'ko' | 'en';
@@ -38,7 +38,7 @@ class Settings {
 			this.#locale = lang.toLowerCase().startsWith('ko') ? 'ko' : 'en';
 		}
 		const stored = typeof s.serverUrl === 'string' ? validateServerUrl(s.serverUrl) : null;
-		if (stored) this.#serverUrl = stored;
+		if (stored) this.#serverUrl = LEGACY_DEFAULT_SERVERS.includes(stored) ? DEFAULT_SERVER : stored;
 	}
 
 	get locale(): Locale {
@@ -61,7 +61,10 @@ class Settings {
 
 	#save(): void {
 		try {
-			globalThis.localStorage?.setItem(KEY, JSON.stringify({ locale: this.#locale, serverUrl: this.#serverUrl }));
+			// The default is not stored, so a later change of the built-in server reaches everyone who never picked one.
+			const value: Record<string, string> = { locale: this.#locale };
+			if (this.#serverUrl !== DEFAULT_SERVER) value.serverUrl = this.#serverUrl;
+			globalThis.localStorage?.setItem(KEY, JSON.stringify(value));
 		} catch {
 			// in-memory only
 		}

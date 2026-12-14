@@ -6,7 +6,7 @@ Email **admin@gravex.app**. Please do not open a public issue for a vulnerabilit
 
 ## What this wallet is, and what it cannot promise
 
-GRS Wallet is a non-custodial web wallet. Your recovery words are created and used in your browser; the vault stored on your device is encrypted with a key derived from your password (scrypt, AES-256-GCM). Nothing is sent to us: there is no server component, the browser talks to an Electrum server over WebSocket, and the app ships no analytics, no third-party scripts and no external fonts.
+GRS Wallet is a non-custodial web wallet. Your recovery words are created and used in your browser; the vault stored on your device is encrypted with a key derived from your password (scrypt, AES-256-GCM). Nothing is sent to us: there is no server component, the browser talks to an Electrum server over WebSocket (see "The default server is a relay" below), and the app ships no analytics, no third-party scripts and no external fonts.
 
 **A web app cannot prove that it has no backdoor.** The code you run is downloaded from a server every time you open the site (or whenever the installed copy updates). A server that is compromised, or that is told to, can send different code to one visitor and the real code to everybody else. A hash comparison only vouches for the files that one check received at that moment; it says nothing about what a different visitor, or you a minute later, received. Everything below makes tampering easier to notice and gives you ways to not depend on the server, but none of it is a guarantee.
 
@@ -17,9 +17,13 @@ GRS Wallet is a non-custodial web wallet. Your recovery words are created and us
 | A bug in this code | Tests, a small dependency set, public source. Review is welcome. |
 | A compromised or malicious web host serving different code | Not prevented. Detectable only if someone checks the files they were served (see below). Use the single-file build to avoid depending on it. |
 | Browser extensions, malware or a keylogger on your device | Not covered. Anything that can read the page can read your recovery words and password. |
-| A malicious Electrum server | It can see your addresses and balance and can withhold or lie about history. It cannot spend your coins; transactions are signed locally. |
+| A malicious Electrum server (or the relay in front of it) | It can see your addresses and balance and can withhold or lie about history. It cannot spend your coins; transactions are signed locally. |
 | A stolen or lost device | The vault is encrypted, so a strong password matters. Your recovery words restore the wallet elsewhere. |
 | Phishing sites with a look-alike address | Check the address bar. A bookmark of the real site helps. |
+
+### The default server is a relay
+
+The built-in server (`wss://electrum-grs.gravex.app`) is a WebSocket relay run by the operator of this site. It exists because the public Groestlcoin Electrum servers cannot be used from a browser as they are: one has a self-signed certificate (browsers refuse it for `wss://`), the other had fallen behind the chain. The relay ends TLS with a normal certificate and forwards your Electrum requests to Groestlcoin's public Electrum servers (`electrum2.groestlcoin.org`, falling back to `electrum1.groestlcoin.org`). It does not store request contents, but like the upstream server it can see which addresses and transactions your wallet asks about, and your IP address, and it could lie or withhold data just as any Electrum server can. It cannot sign or spend: keys never leave your browser. If you do not want to rely on it, set another `wss://` Electrum server in the settings; the choice is kept on your device.
 
 For large amounts use a hardware wallet or an offline wallet. Treat this wallet like cash in your pocket.
 
