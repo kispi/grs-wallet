@@ -6,7 +6,7 @@ const ID = 'a'.repeat(32) + '0123456789abcdef0123456789abcdef';
 describe('explorerTxUrl', () => {
 	it('builds the link for a valid txid', () => {
 		expect(ID).toHaveLength(64);
-		expect(explorerTxUrl(ID)).toBe(`https://groestlsight.groestlcoin.org/tx/${ID}`);
+		expect(explorerTxUrl(ID)).toBe(`https://blockbook.groestlcoin.org/tx/${ID}`);
 	});
 	it('rejects uppercase rather than rewriting it', () => {
 		expect(explorerTxUrl(ID.toUpperCase())).toBeNull();
