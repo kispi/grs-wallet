@@ -1,5 +1,8 @@
-/** Block explorer used for "view in explorer" links. Only a link is opened; nothing is fetched from it. */
-export const EXPLORER_ORIGIN = 'https://groestlsight.groestlcoin.org';
+/**
+ * Block explorer used for "view in explorer" links. Only a link is opened; nothing is fetched from it.
+ * Blockbook rather than groestlsight (insight), which shows bech32 outputs as "Unparsed address".
+ */
+export const EXPLORER_ORIGIN = 'https://blockbook.groestlcoin.org';
 
 const TXID = /^[0-9a-f]{64}$/;
 
