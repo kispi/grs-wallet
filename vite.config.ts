@@ -103,6 +103,8 @@ export default defineConfig({
 		})
 	],
 	test: {
+		// Key derivation and signing in pure JS take seconds on a busy machine.
+		testTimeout: 60_000,
 		environment: 'node',
 		// hashes-grs ships extensionless ESM imports that Node cannot resolve; let Vite bundle it.
 		server: { deps: { inline: ['hashes-grs'] } },

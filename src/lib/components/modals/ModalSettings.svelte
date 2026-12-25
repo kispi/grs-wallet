@@ -103,7 +103,7 @@
 	}
 
 	const rowClass = 'flex min-h-14 w-full items-center justify-between gap-3 px-4 py-2 text-left text-base font-medium transition-colors active:bg-accent-soft/50';
-	const linkClass = 'inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-muted';
+	const linkClass = 'inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-muted';
 </script>
 
 {#snippet chevron()}

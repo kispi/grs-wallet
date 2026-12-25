@@ -24,7 +24,7 @@
 			<span class="min-w-0 flex-1 py-1 break-words">{item.text}</span>
 			<button
 				type="button"
-				class="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted"
+				class="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted"
 				aria-label={i18n.t('common.close')}
 				onclick={() => toast.dismiss(item.id)}
 			>

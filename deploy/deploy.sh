@@ -5,7 +5,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-SITE_URL="${SITE_URL:-https://grs.gravex.app/}"
+SITE_URL="${SITE_URL:-https://wallet.gravex.app/}"
 
 # Plain `source` (no `set -a`): the values stay shell variables and are not handed to npm, tests or the
 # build. Only variables named AWS_* are passed on, and only to aws (see the wrapper below).

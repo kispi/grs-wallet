@@ -14,10 +14,10 @@ describe('buildPaymentUri / buildShareLink', () => {
 	});
 
 	it('builds a share link and tolerates a trailing slash on the origin', () => {
-		expect(buildShareLink('https://grs.gravex.app', ADDR, 150000000n)).toBe(
-			`https://grs.gravex.app/pay#groestlcoin:${ADDR}?amount=1.5`
+		expect(buildShareLink('https://wallet.gravex.app', ADDR, 150000000n)).toBe(
+			`https://wallet.gravex.app/pay#groestlcoin:${ADDR}?amount=1.5`
 		);
-		expect(buildShareLink('https://grs.gravex.app/', ADDR)).toBe(`https://grs.gravex.app/pay#groestlcoin:${ADDR}`);
+		expect(buildShareLink('https://wallet.gravex.app/', ADDR)).toBe(`https://wallet.gravex.app/pay#groestlcoin:${ADDR}`);
 	});
 });
 
@@ -25,9 +25,9 @@ describe('shareOrigin', () => {
 	it('uses the page origin over http(s) and the hosted wallet otherwise', () => {
 		expect(shareOrigin({ protocol: 'https:', origin: 'https://wallet.example' })).toBe('https://wallet.example');
 		expect(shareOrigin({ protocol: 'http:', origin: 'http://localhost:5173' })).toBe('http://localhost:5173');
-		expect(shareOrigin({ protocol: 'file:', origin: 'null' })).toBe('https://grs.gravex.app');
+		expect(shareOrigin({ protocol: 'file:', origin: 'null' })).toBe('https://wallet.gravex.app');
 		expect(buildShareLink(shareOrigin({ protocol: 'file:', origin: 'null' }), ADDR)).toBe(
-			`https://grs.gravex.app/pay#groestlcoin:${ADDR}`
+			`https://wallet.gravex.app/pay#groestlcoin:${ADDR}`
 		);
 	});
 });
@@ -46,11 +46,11 @@ describe('parsePaymentText', () => {
 	});
 
 	it('accepts a share link', () => {
-		expect(parsePaymentText(`https://grs.gravex.app/pay#groestlcoin:${ADDR}?amount=2`)).toEqual({
+		expect(parsePaymentText(`https://wallet.gravex.app/pay#groestlcoin:${ADDR}?amount=2`)).toEqual({
 			address: ADDR,
 			amount: 200000000n
 		});
-		expect(parsePaymentText(`https://grs.gravex.app/pay#groestlcoin:${ADDR}`)).toEqual({ address: ADDR });
+		expect(parsePaymentText(`https://wallet.gravex.app/pay#groestlcoin:${ADDR}`)).toEqual({ address: ADDR });
 	});
 
 	it('round-trips with the builders', () => {
@@ -79,10 +79,10 @@ describe('parsePaymentText', () => {
 			`groestlcoin:${ADDR}?amount=1#groestlcoin:${B}`,
 			`${ADDR}#groestlcoin:${B}`,
 			`groestlcoin:${ADDR}#groestlcoin:${B}`,
-			`https://grs.gravex.app/other#groestlcoin:${B}`,
-			`ftp://grs.gravex.app/pay#groestlcoin:${B}`,
-			`https://grs.gravex.app/pay#${B}`,
-			`https://grs.gravex.app/pay#groestlcoin:${ADDR}#groestlcoin:${B}`,
+			`https://wallet.gravex.app/other#groestlcoin:${B}`,
+			`ftp://wallet.gravex.app/pay#groestlcoin:${B}`,
+			`https://wallet.gravex.app/pay#${B}`,
+			`https://wallet.gravex.app/pay#groestlcoin:${ADDR}#groestlcoin:${B}`,
 			`groestlcoin:${ADDR}?label=a#b`
 		];
 		for (const text of crafted) expect(() => parsePaymentText(text), text).toThrow(AddressError);

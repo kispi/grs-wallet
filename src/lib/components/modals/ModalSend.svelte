@@ -388,7 +388,7 @@
 			<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="shrink-0 text-2xl font-bold tracking-tight whitespace-nowrap outline-none">{i18n.t('send.amount')}</h2>
 			<button
 				type="button"
-				class="-mr-2 flex min-h-12 items-center gap-2 rounded-full px-3 text-base text-muted max-[600px]:min-h-11 max-[360px]:text-sm"
+				class="-mr-2 flex min-h-12 items-center gap-2 rounded-lg px-3 text-base text-muted max-[600px]:min-h-11 max-[360px]:text-sm"
 				onclick={changeRecipient}
 			>
 				<span class="font-mono" data-testid="short-address">{shortAddress(address)}</span>
@@ -406,7 +406,7 @@
 					{i18n.t('send.feeApprox', { fee: i18n.amount(draft.fee) })}
 				{:else if syncFailed}
 					{i18n.t('send.syncFailed')}
-					<button type="button" class="ml-1 inline-flex min-h-11 items-center rounded-full px-3 font-semibold text-accent" onclick={retrySync}>{i18n.t('common.retry')}</button>
+					<button type="button" class="ml-1 inline-flex min-h-11 items-center rounded-lg px-3 font-semibold text-accent" onclick={retrySync}>{i18n.t('common.retry')}</button>
 				{:else if syncing}
 					{i18n.t('send.syncing')}
 				{:else if preparing}

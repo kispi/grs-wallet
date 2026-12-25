@@ -116,12 +116,12 @@
 				{/if}
 			</span>
 			{#if wallet.connection === 'connected' && wallet.syncError}
-				<button type="button" class="inline-flex min-h-11 items-center rounded-full px-3 font-semibold text-accent" onclick={() => void wallet.refresh().catch(() => {})}>{i18n.t('common.retry')}</button>
+				<button type="button" class="inline-flex min-h-11 items-center rounded-lg px-3 font-semibold text-accent" onclick={() => void wallet.refresh().catch(() => {})}>{i18n.t('common.retry')}</button>
 			{/if}
 		</p>
 		<button
 			type="button"
-			class="ml-auto -mr-2 inline-flex size-12 shrink-0 items-center justify-center rounded-full text-muted transition-transform duration-150 active:scale-90"
+			class="ml-auto -mr-2 inline-flex size-12 shrink-0 items-center justify-center rounded-lg text-muted transition-transform duration-150 active:scale-90"
 			aria-label={i18n.t('home.settings')}
 			onclick={onsettings}
 		>
@@ -141,7 +141,7 @@
 		{/key}
 		<div class="relative z-[2] flex items-center justify-between gap-3">
 			<p class="text-sm font-medium text-(--hero-fg-soft)">{i18n.t('home.balance')}</p>
-			<span class="rounded-full bg-white/18 px-3 py-0.5 text-xs font-bold tracking-wider">GRS</span>
+			<span class="rounded-lg bg-white/18 px-3 py-0.5 text-xs font-bold tracking-wider">GRS</span>
 		</div>
 		<div class="fit-box relative z-[2] mt-2">
 			{#if loadingBalance}
@@ -151,7 +151,7 @@
 			{/if}
 		</div>
 		{#if pending > 0n}
-			<p class="num relative z-[2] mt-3 inline-flex items-center gap-2 self-start rounded-full bg-white/16 py-1 pr-3 pl-2.5 text-sm font-medium">
+			<p class="num relative z-[2] mt-3 inline-flex items-center gap-2 self-start rounded-lg bg-white/16 py-1 pr-3 pl-2.5 text-sm font-medium">
 				<span class="size-1.5 animate-dot-pulse rounded-full bg-current" aria-hidden="true"></span>{i18n.t('home.receiving')} {'+' + i18n.amount(pending)} GRS
 			</p>
 		{/if}
@@ -163,7 +163,7 @@
 			<ul class="flex flex-col divide-y divide-line/60 overflow-hidden rounded-2xl bg-card shadow-card" aria-hidden="true">
 				{#each [0, 1, 2] as i (i)}
 					<li class="flex h-[4.5rem] items-center gap-4 px-4">
-						<span class="skeleton size-11 shrink-0 rounded-full"></span>
+						<span class="skeleton size-11 shrink-0 rounded-lg"></span>
 						<span class="flex flex-1 flex-col gap-2">
 							<span class="skeleton h-3.5 w-24"></span>
 							<span class="skeleton h-3 w-32"></span>
@@ -174,7 +174,7 @@
 			</ul>
 		{:else if history.length === 0}
 			<div class="flex flex-col items-center gap-4 rounded-2xl bg-card px-6 py-10 text-center shadow-card">
-				<span class="inline-flex size-16 items-center justify-center rounded-full bg-accent-soft text-accent">
+				<span class="inline-flex size-16 items-center justify-center rounded-lg bg-accent-soft text-accent">
 					<svg viewBox="0 0 24 24" class="size-8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 						<path d="M7 17 17 7M8 7h9v9" transform="rotate(180 12 12)" />
 						<path d="M4 20h16" />
@@ -193,7 +193,7 @@
 							onclick={() => detail(item)}
 						>
 							<span
-								class="inline-flex size-11 shrink-0 items-center justify-center rounded-full {view.status.kind === 'pending' ? 'ring-2 ring-warning/50 ring-inset' : ''} {view.direction ===
+								class="inline-flex size-11 shrink-0 items-center justify-center rounded-lg {view.status.kind === 'pending' ? 'ring-2 ring-warning/50 ring-inset' : ''} {view.direction ===
 								'in'
 									? 'bg-success/14 text-success'
 									: view.direction === 'out'

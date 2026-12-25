@@ -1,5 +1,5 @@
 // Checks that a deployed site is what the public source builds to.
-// Usage: node scripts/verify-deployment.mjs [origin=https://grs.gravex.app] [--allow-unreleased] [--allow-older]
+// Usage: node scripts/verify-deployment.mjs [origin=https://wallet.gravex.app] [--allow-unreleased] [--allow-older]
 //
 // 1. Reads <origin>/release.json. From it we trust ONLY the commit id and the list of files; both are
 //    validated, and the commit must already exist in this repository (after a `git fetch`). The release tags
@@ -22,7 +22,7 @@ import { buildManifest, diffManifests, sha256Hex } from './release-manifest.mjs'
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const args = process.argv.slice(2);
-const origin = new URL(args.find((a) => !a.startsWith('--')) ?? 'https://grs.gravex.app').origin;
+const origin = new URL(args.find((a) => !a.startsWith('--')) ?? 'https://wallet.gravex.app').origin;
 
 const git = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const gitOk = (...a) => {

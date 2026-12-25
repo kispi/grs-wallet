@@ -13,7 +13,7 @@ export function buildShareLink(origin: string, address: string, amount?: bigint)
 }
 
 /** Where the hosted wallet lives; share links point here when this page itself is not served over http(s). */
-export const SHARE_ORIGIN = 'https://grs.gravex.app';
+export const SHARE_ORIGIN = 'https://wallet.gravex.app';
 
 /** Origin for a share link: the page's own when it is http(s), else the hosted wallet (a `file://` copy has origin "null"). */
 export function shareOrigin(loc: { protocol: string; origin: string }): string {

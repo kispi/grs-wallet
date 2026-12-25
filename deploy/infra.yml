@@ -20,9 +20,15 @@ Parameters:
   DomainName:
     Type: String
     Description: Site host name served by CloudFront (the distribution alias).
+  PreviousDomainName:
+    Type: String
+    Default: ''
+    Description: Optional second alias, kept while people move off an old host name. Empty = none.
   CertificateArn:
     Type: String
     Description: ACM certificate ARN for DomainName. Must live in us-east-1.
+Conditions:
+  HasPreviousDomain: !Not [!Equals [!Ref PreviousDomainName, '']]
 Resources:
   # No lifecycle rule on purpose: never expire or delete _app/immutable/ (open
   # tabs and old service workers keep reading old chunks).
@@ -129,7 +135,9 @@ Resources:
         IPV6Enabled: true
         PriceClass: PriceClass_200
         # --- additions for this site: custom domain ---
-        Aliases: [!Ref DomainName]
+        Aliases:
+          - !Ref DomainName
+          - !If [HasPreviousDomain, !Ref PreviousDomainName, !Ref 'AWS::NoValue']
         ViewerCertificate:
           AcmCertificateArn: !Ref CertificateArn
           MinimumProtocolVersion: TLSv1.2_2021
