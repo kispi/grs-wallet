@@ -1,12 +1,14 @@
 import 'fake-indexeddb/auto';
 import { expect, it } from 'vitest';
 import { mnemonicToSeed } from '../grs/keys.js';
+import { settings } from '../settings.svelte.js';
 import { storage } from '../storage.js';
 import { FakeChain, TEST_MNEMONIC } from './fake-chain.test-util.js';
 import { createWallet } from './wallet.svelte.js';
 
 // Uses the real vault (one scrypt run) and checks what actually lands in IndexedDB.
 it('stores no mnemonic word or seed bytes after create', async () => {
+	settings.coin = 'grs';
 	const chain = new FakeChain();
 	const w = createWallet({ createBackend: () => chain });
 	await w.init();

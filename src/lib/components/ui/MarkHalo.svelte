@@ -1,7 +1,7 @@
 <script lang="ts">
-	import GrsMark from './GrsMark.svelte';
+	import BrandMark from './BrandMark.svelte';
 
-	/** The Groestlcoin mark with a slow instrument ring around it. The mark itself is never touched; the ring sits outside it. */
+	/** The app mark with a slow instrument ring around it. The mark itself is never touched; the ring sits outside it. */
 	let { class: cls = '', ticks = true }: { class?: string; ticks?: boolean } = $props();
 
 	// Ruler ticks every 5 degrees, a longer one every 30, on a ring between the mark and the orbit.
@@ -25,5 +25,5 @@
 			<path d="M80 6A74 74 0 0 1 144 43" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity="0.9" />
 		</g>
 	</svg>
-	<GrsMark class="mark-glow absolute inset-[22%] size-[56%]" />
+	<BrandMark tile={false} class="absolute inset-[16%] size-[68%]" />
 </span>

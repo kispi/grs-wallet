@@ -8,7 +8,10 @@ import type { AccountKind } from './grs/keys.js';
 import { GENESIS_HASH, GRS, TAPROOT_RECEIVE, TAPROOT_SEND } from './grs/params.js';
 
 export type ChainId = 'grs' | 'btc' | 'ltc' | 'doge';
-export const CHAIN_IDS: readonly ChainId[] = ['grs', 'btc', 'ltc', 'doge'];
+/** In the order the tabs show them. */
+export const CHAIN_IDS: readonly ChainId[] = ['btc', 'ltc', 'doge', 'grs'];
+/** The coin shown until the person picks one. */
+export const DEFAULT_COIN: ChainId = CHAIN_IDS[0];
 
 /** Fee rates are in sat/vB (the coin's smallest unit per virtual byte). */
 export interface FeeLimits {
@@ -61,6 +64,8 @@ export interface Chain {
 	/** Largest amount that parses: the supply cap, or the consensus money range where there is no cap. */
 	readonly maxAmount: bigint;
 	readonly fee: FeeLimits;
+	/** Most requests in flight at once during a sync. A sync is round trips, so this decides how long it takes. */
+	readonly maxInFlight: number;
 	/** Built-in servers in the order they are tried. */
 	readonly servers: readonly string[];
 	/** URL prefixes; only links are made, nothing is fetched. */
@@ -95,6 +100,8 @@ export const CHAINS: Readonly<Record<ChainId, Chain>> = {
 		dust: 546n,
 		maxAmount: 105_000_000n * COIN,
 		fee: { min: 1, floor: 1, defaultCeiling: 20, max: 1_000, estimateTarget: null },
+		// Lower than the others: every user of the relay shares its one address at the public servers behind it.
+		maxInFlight: 20,
 		servers: [DEFAULT_SERVER],
 		explorer: { tx: 'https://blockbook.groestlcoin.org/tx/', address: 'https://blockbook.groestlcoin.org/address/' }
 	},
@@ -119,6 +126,7 @@ export const CHAINS: Readonly<Record<ChainId, Chain>> = {
 		dust: 546n,
 		maxAmount: 21_000_000n * COIN,
 		fee: { min: 1, floor: 1, defaultCeiling: 200, max: 1_000, estimateTarget: 3 },
+		maxInFlight: 40,
 		servers: [...cipig(30000), 'wss://fulcrum.grey.pw:50004'],
 		explorer: { tx: 'https://mempool.space/tx/', address: 'https://mempool.space/address/' }
 	},
@@ -144,6 +152,7 @@ export const CHAINS: Readonly<Record<ChainId, Chain>> = {
 		dust: 5_460n,
 		maxAmount: 84_000_000n * COIN,
 		fee: { min: 1, floor: 1, defaultCeiling: 50, max: 1_000, estimateTarget: 3 },
+		maxInFlight: 40,
 		servers: cipig(30063),
 		explorer: { tx: 'https://litecoinspace.org/tx/', address: 'https://litecoinspace.org/address/' }
 	},
@@ -172,6 +181,7 @@ export const CHAINS: Readonly<Record<ChainId, Chain>> = {
 		maxAmount: 10_000_000_000n * COIN,
 		// 100 sat/vB is the relay minimum (0.001 DOGE/kB), 1000 the recommended rate. The servers' estimates are nonsense.
 		fee: { min: 100, floor: 1_000, defaultCeiling: 5_000, max: 100_000, estimateTarget: null },
+		maxInFlight: 40,
 		servers: cipig(30060),
 		explorer: { tx: 'https://dogechain.info/tx/', address: 'https://dogechain.info/address/' }
 	}

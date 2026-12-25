@@ -12,7 +12,7 @@
 	import Button from '#lib/components/ui/Button.svelte';
 	import CoinMark from '#lib/components/ui/CoinMark.svelte';
 	import CoinTabs from '#lib/components/ui/CoinTabs.svelte';
-	import GrsMark from '#lib/components/ui/GrsMark.svelte';
+	import BrandMark from '#lib/components/ui/BrandMark.svelte';
 	import { withPasswordRetry } from '#lib/passwordRetry.js';
 
 	interface Props {
@@ -131,7 +131,8 @@
 <div class="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col px-4">
 	<!-- Top app bar: the brand on the left with the connection state beside it, settings on the right. -->
 	<header class="flex h-16 shrink-0 items-center gap-3">
-		<GrsMark class="size-9 shrink-0" />
+		<BrandMark class="size-9 shrink-0" />
+		{#if !wallet.enabled || (wallet.connection === 'connected' && !wallet.syncError)}<span class="truncate text-base font-bold tracking-tight">{i18n.t('app.name')}</span>{/if}
 		<p class="flex min-w-0 items-center gap-2 text-sm text-muted" role="status">
 			{#if wallet.enabled}
 			<span

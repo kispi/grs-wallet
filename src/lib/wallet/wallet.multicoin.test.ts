@@ -103,6 +103,7 @@ beforeEach(() => {
 		fakes[id].fund(ownScript(chain.primaryKind, 0, 0, chain), FUNDS[id], 100);
 	}
 	created = [];
+	settings.coin = 'grs';
 });
 afterEach(async () => {
 	await storage.clear();
@@ -293,13 +294,13 @@ describe('sending on each coin', () => {
 });
 
 describe('wipe and replace', () => {
-	it('clears every coin and goes back to Groestlcoin', async () => {
+	it('clears every coin and goes back to the default coin', async () => {
 		const w = await readyWallet();
 		await select(w, 'btc');
 		await storage.set('pendingBroadcast:doge', { txid: 'ab'.repeat(32), raw: '00', outpoints: [] });
 		expect(await w.hasPendingSend()).toBe(true);
 		await w.wipe(PASSWORD);
-		expect(w.chain.id).toBe('grs');
+		expect(w.chain.id).toBe('btc');
 		expect(w.snapshot).toBeNull();
 		for (const key of ['vault', 'xpubs', 'snapshot', 'xpubs:btc', 'snapshot:btc', 'xpubs:doge', 'pendingBroadcast:doge']) {
 			expect(await storage.get(key), key).toBeUndefined();
@@ -322,6 +323,15 @@ describe('wipe and replace', () => {
 });
 
 describe('a wallet stored by an older version', () => {
+	it('opens on Groestlcoin when the selected coin is not turned on', async () => {
+		await oldStorage();
+		settings.coin = 'btc';
+		const w = newWallet();
+		await w.init();
+		expect(w.chain.id).toBe('grs');
+		expect(w.enabled).toBe(true);
+	});
+
 	it('opens untouched and turns the other coins on with the password', async () => {
 		await oldStorage();
 		const vault = await storage.get('vault');
@@ -399,7 +409,8 @@ describe('a wallet stored by an older version', () => {
 
 		const w = newWallet();
 		await w.init();
-		expect(w.chain.id).toBe('btc');
+		expect(w.chain.id).toBe('grs');
+		w.selectChain('btc');
 		expect(w.enabled).toBe(false);
 		expect(w.snapshot).toBeNull();
 		await w.enableCoins(PASSWORD);

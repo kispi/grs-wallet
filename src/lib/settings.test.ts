@@ -10,6 +10,16 @@ function fakeStorage(initial: Record<string, string> = {}) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('settings', () => {
+	it('starts on BTC and remembers another coin', () => {
+		vi.stubGlobal('localStorage', fakeStorage());
+		settings.load();
+		expect(settings.coin).toBe('btc');
+		settings.coin = 'grs';
+		settings.load();
+		expect(settings.coin).toBe('grs');
+		settings.coin = 'btc';
+	});
+
 	it('works without localStorage and defaults to the built-in server', () => {
 		settings.load();
 		expect(settings.serverUrl).toBe(DEFAULT_SERVER);

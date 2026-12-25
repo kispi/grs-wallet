@@ -1,6 +1,6 @@
-# GRS 지갑 — 에이전트 규칙
+# Gravex Wallet — 에이전트 규칙
 
-그로스톨코인(GRS)·비트코인(BTC)·라이트코인(LTC)·도지코인(DOGE) 비수탁 웹 지갑(니모닉·비밀번호는 하나, 앱 이름·아이콘·저장소 이름은 GRS 그대로). 서버 코드 없는 정적 SvelteKit SPA이고, 브라우저가 Electrum 서버에 WebSocket으로 직접 붙는다.
+그로스톨코인(GRS)·비트코인(BTC)·라이트코인(LTC)·도지코인(DOGE) 비수탁 웹 지갑(니모닉·비밀번호는 하나, 앱 이름은 Gravex Wallet. 레포 이름·IndexedDB·localStorage 키·캐시·잠금 이름은 `grs-wallet` 그대로 둔다: 바꾸면 기존 지갑이 안 열린다). 서버 코드 없는 정적 SvelteKit SPA이고, 브라우저가 Electrum 서버에 WebSocket으로 직접 붙는다.
 
 ## 문서 위치
 
