@@ -12,7 +12,7 @@
 		<button
 			type="button"
 			data-haptic
-			class="num min-h-12 rounded-full text-[1.75rem] font-medium touch-manipulation transition-[background-color,transform] duration-100 select-none max-[600px]:min-h-11 [@media(min-height:760px)]:min-h-14 active:scale-95 active:bg-accent-soft"
+			class="num min-h-12 rounded-lg text-[1.75rem] font-medium touch-manipulation transition-[background-color,transform] duration-100 select-none max-[600px]:min-h-11 [@media(min-height:760px)]:min-h-14 active:scale-95 active:bg-accent-soft"
 			aria-label={key === 'back' ? i18n.t('common.delete') : undefined}
 			onclick={() => {
 				value = keypadPress(value, key);

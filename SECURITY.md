@@ -39,7 +39,7 @@ Every deployment publishes `/release.json` on the site and attaches the same fil
 git clone https://github.com/kispi/grs-wallet
 cd grs-wallet
 nvm use            # the exact Node version in .nvmrc
-npm run verify-deployment                 # checks https://grs.gravex.app
+npm run verify-deployment                 # checks https://wallet.gravex.app
 npm run verify-deployment -- https://example.org   # or another deployment
 ```
 

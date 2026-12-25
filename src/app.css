@@ -2,7 +2,7 @@
 
 /*
  * Groestlcoin blue, dressed as a phone app: a flat tinted ground, white cards that lift off it with soft shadows, one
- * gradient "card" for the balance, pill-shaped controls and big round corners. The colour family is sampled from the logo
+ * gradient "card" for the balance, and tight 4 to 8px corners. The colour family is sampled from the logo
  * (#00a0d2 to #00689a). Light by default, dark via the OS setting; both follow the same identity. Every text pair is
  * checked for WCAG AA (4.5:1; large numerals clear 3:1 by a wide margin).
  */
@@ -94,13 +94,13 @@
 	--shadow-glow: var(--glow);
 	--shadow-card: var(--elev-1);
 	--shadow-raised: var(--elev-2);
-	/* Big, soft corners: the biggest tell of a phone app next to a web page. */
-	--radius-sm: 0.5rem;
-	--radius-md: 0.75rem;
-	--radius-lg: 1rem;
-	--radius-xl: 1.25rem;
-	--radius-2xl: 1.5rem;
-	--radius-3xl: 1.75rem;
+	/* Tight corners: 4 to 8px everywhere. Only the bottom sheet (its own arbitrary value) and small round dots go beyond. */
+	--radius-sm: 0.25rem;
+	--radius-md: 0.25rem;
+	--radius-lg: 0.375rem;
+	--radius-xl: 0.5rem;
+	--radius-2xl: 0.5rem;
+	--radius-3xl: 0.5rem;
 }
 
 @layer base {
@@ -272,7 +272,7 @@
 		position: relative;
 		overflow: hidden;
 		background: var(--line);
-		border-radius: 0.5rem;
+		border-radius: 0.25rem;
 	}
 	.skeleton::after {
 		content: '';

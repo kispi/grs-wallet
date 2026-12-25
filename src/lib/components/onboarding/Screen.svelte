@@ -41,7 +41,7 @@
 		{#if onback}
 			<button
 				type="button"
-				class="-ml-2 inline-flex size-12 items-center justify-center rounded-full text-fg transition-transform duration-150 active:scale-90 disabled:opacity-45"
+				class="-ml-2 inline-flex size-12 items-center justify-center rounded-lg text-fg transition-transform duration-150 active:scale-90 disabled:opacity-45"
 				aria-label={i18n.t('common.back')}
 				disabled={busy}
 				onclick={onback}
