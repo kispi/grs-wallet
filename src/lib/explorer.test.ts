@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { explorerTxUrl } from './explorer.js';
+import { explorerAddressUrl, explorerTxUrl } from './explorer.js';
 
 const ID = 'a'.repeat(32) + '0123456789abcdef0123456789abcdef';
 
@@ -21,5 +21,17 @@ describe('explorerTxUrl', () => {
 		expect(explorerTxUrl('abc/../../x')).toBeNull();
 		expect(explorerTxUrl(ID.slice(0, 50) + '/../../x?a=1#')).toBeNull();
 		expect(explorerTxUrl(ID + '\n')).toBeNull();
+	});
+});
+
+describe('explorerAddressUrl', () => {
+	const ADDRESS = 'grs1' + 'q'.repeat(39);
+	it('links to the address page', () => {
+		expect(explorerAddressUrl(ADDRESS)).toBe(`https://blockbook.groestlcoin.org/address/${ADDRESS}`);
+	});
+	it('refuses anything that could change the path', () => {
+		expect(explorerAddressUrl('')).toBeNull();
+		expect(explorerAddressUrl(`${ADDRESS}/../tx`)).toBeNull();
+		expect(explorerAddressUrl(`${ADDRESS}?q=1`)).toBeNull();
 	});
 });

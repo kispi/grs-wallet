@@ -600,6 +600,7 @@ describe('send', () => {
 			await expect(w.send(draft, PASSWORD)).rejects.toMatchObject({ code: 'backend.offline' });
 			expect(w.snapshot?.utxos).toEqual([]);
 			expect(w.snapshot?.confirmed).toBe(0n);
+			expect(w.snapshot?.history.flatMap((h) => h.outputs).some((o) => o.held)).toBe(false);
 		});
 
 		it('keeps hiding the spent coins when a refresh runs before the server shows the spend', async () => {

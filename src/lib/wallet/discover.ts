@@ -1,8 +1,21 @@
 import { bytesToHex as hex, hexToBytes as fromHex } from '@noble/hashes/utils.js';
 import { BackendError, type ChainBackend } from '../backend/types.js';
+import { encodeAddress } from '../grs/address.js';
 import { ACCOUNT_KINDS, deriveOutput, type AccountKind } from '../grs/keys.js';
 import type { Utxo } from '../grs/coinselect.js';
 import { parseTx, type Tx } from '../grs/tx.js';
+
+/** One output of a history transaction, as shown in its details. */
+export interface HistoryOutput {
+	vout: number;
+	/** Null when the script has no address form (e.g. OP_RETURN). */
+	address: string | null;
+	value: bigint;
+	/** Pays this wallet. */
+	own: boolean;
+	/** Ours and still unspent: the coins sit at this address right now. */
+	held: boolean;
+}
 
 export interface HistoryItem {
 	txid: string;
@@ -12,6 +25,11 @@ export interface HistoryItem {
 	time: number | null;
 	/** Positive = received, negative = sent. */
 	delta: bigint;
+	/**
+	 * Our own outputs, plus everyone else's when we funded the transaction (the recipients). Someone else's
+	 * other outputs are left out: a payout can have hundreds. Empty in snapshots stored before this existed.
+	 */
+	outputs: HistoryOutput[];
 }
 
 export interface Snapshot {
@@ -74,6 +92,14 @@ export async function fetchTx(
 	}
 	cache.txs.set(id, tx);
 	return tx;
+}
+
+function addressOf(script: Uint8Array): string | null {
+	try {
+		return encodeAddress(script);
+	} catch {
+		return null;
+	}
 }
 
 interface Own {
@@ -161,16 +187,6 @@ export async function discover(
 			})
 	);
 
-	const history: HistoryItem[] = [...historyByTx].map(([id, height]) => {
-		const tx = cache.txs.get(id)!;
-		let delta = 0n;
-		for (const o of tx.outs) if (own.has(hex(o.script))) delta += o.value;
-		for (const i of tx.ins) delta -= ownOutputs.get(`${i.txid}:${i.vout}`) ?? 0n;
-		return { txid: id, height, time: height > 0 ? cache.times.get(height)! : null, delta };
-	});
-	// Unconfirmed first, then newest block first.
-	history.sort((a, b) => (b.height === 0 ? Infinity : b.height) - (a.height === 0 ? Infinity : a.height));
-
 	const listed = new Map<string, Utxo>();
 	for (const u of utxoLists.flat()) listed.set(`${u.txid}:${u.vout}`, u);
 	// The server only nominates outpoints; value and script come from the hash-checked transaction, and anything
@@ -191,6 +207,23 @@ export async function discover(
 	);
 	const byOutpoint = new Map<string, Utxo>();
 	for (const u of verified) if (u) byOutpoint.set(`${u.txid}:${u.vout}`, u);
+
+	const history: HistoryItem[] = [...historyByTx].map(([id, height]) => {
+		const tx = cache.txs.get(id)!;
+		const funded = tx.ins.some(isOwnInput);
+		let delta = 0n;
+		const outputs: HistoryOutput[] = [];
+		tx.outs.forEach((o, vout) => {
+			const mine = own.has(hex(o.script));
+			if (mine) delta += o.value;
+			if (mine || funded)
+				outputs.push({ vout, address: addressOf(o.script), value: o.value, own: mine, held: mine && byOutpoint.has(`${id}:${vout}`) });
+		});
+		for (const i of tx.ins) delta -= ownOutputs.get(`${i.txid}:${i.vout}`) ?? 0n;
+		return { txid: id, height, time: height > 0 ? cache.times.get(height)! : null, delta, outputs };
+	});
+	// Unconfirmed first, then newest block first.
+	history.sort((a, b) => (b.height === 0 ? Infinity : b.height) - (a.height === 0 ? Infinity : a.height));
 
 	const utxos: Utxo[] = [];
 	let confirmed = 0n;
@@ -215,7 +248,11 @@ export function snapshotToJson(s: Snapshot): unknown {
 	return {
 		...s,
 		utxos: s.utxos.map((u) => ({ ...u, value: u.value.toString(), script: hex(u.script) })),
-		history: s.history.map((h) => ({ ...h, delta: h.delta.toString() })),
+		history: s.history.map((h) => ({
+			...h,
+			delta: h.delta.toString(),
+			outputs: h.outputs.map((out) => ({ ...out, value: out.value.toString() }))
+		})),
 		confirmed: s.confirmed.toString(),
 		pending: s.pending.toString()
 	};
@@ -248,7 +285,14 @@ export function snapshotFromJson(v: unknown): Snapshot | null {
 			txid: String(h.txid),
 			height: Number(h.height),
 			time: h.time === null ? null : Number(h.time),
-			delta: BigInt(h.delta)
+			delta: BigInt(h.delta),
+			outputs: (h.outputs ?? []).map((out: Record<string, any>) => ({
+				vout: Number(out.vout),
+				address: out.address === null ? null : String(out.address),
+				value: BigInt(out.value),
+				own: out.own === true,
+				held: out.held === true
+			}))
 		}));
 		return {
 			utxos,

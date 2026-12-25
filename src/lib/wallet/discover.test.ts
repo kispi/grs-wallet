@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { discover, newDiscoverCache, snapshotFromJson, snapshotToJson } from './discover.js';
+import { encodeAddress } from '../grs/address.js';
 import { FakeChain, ownScript, TEST_XPUBS } from './fake-chain.test-util.js';
 
 const ext = new Uint8Array(22).fill(7); // someone else's script; never derived from the seed
@@ -89,6 +90,15 @@ describe('discover', () => {
 		expect(snap.utxos.map((u) => u.kind).sort()).toEqual(['p2pkh', 'p2wpkh']);
 		expect(snap.nextIndex.p2wpkh).toEqual({ receive: 1, change: 1 });
 		expect(snap.nextIndex.p2pkh.receive).toBe(1);
+		// where the coins went and where they are now
+		const outputs = (id: string) => snap.history.find((h) => h.txid === id)!.outputs;
+		const at = (...s: Parameters<typeof ownScript>) => encodeAddress(ownScript(...s));
+		expect(outputs(a)).toEqual([{ vout: 0, address: at('p2wpkh', 0, 0), value: 100_000n, own: true, held: false }]);
+		expect(outputs(b)).toEqual([{ vout: 0, address: at('p2pkh', 0, 0), value: 50_000n, own: true, held: true }]);
+		expect(outputs(send)).toEqual([
+			{ vout: 0, address: null, value: 30_000n, own: false, held: false }, // `ext` is not a standard script
+			{ vout: 1, address: at('p2wpkh', 1, 0), value: 69_000n, own: true, held: true }
+		]);
 		// newest first, with block times for confirmed entries
 		expect(snap.history.map((h) => h.height)).toEqual([102, 101, 100]);
 		expect(snap.history[0].time).toBe(1_600_000_102);
@@ -186,5 +196,24 @@ describe('discover', () => {
 		const json = JSON.parse(JSON.stringify(snapshotToJson(snap)));
 		expect(snapshotFromJson(json)).toEqual(snap);
 		expect(snapshotFromJson({ nonsense: true })).toBeNull();
+	});
+
+	it('leaves out what a stranger paid to others in the same transaction', async () => {
+		const chain = new FakeChain();
+		chain.addTx({
+			ins: [{ txid: '22'.repeat(32), vout: 0 }],
+			outs: [{ script: ext, value: 9n }, { script: ownScript('p2wpkh', 0, 0), value: 1000n }],
+			height: 100
+		});
+		const snap = await discover(chain, TEST_XPUBS);
+		expect(snap.history[0].outputs.map((o) => o.value)).toEqual([1000n]);
+	});
+
+	it('loads a snapshot stored before outputs were recorded', async () => {
+		const chain = new FakeChain();
+		chain.fund(ownScript('p2wpkh', 0, 0), 1234n, 100);
+		const json = JSON.parse(JSON.stringify(snapshotToJson(await discover(chain, TEST_XPUBS))));
+		for (const h of json.history) delete h.outputs;
+		expect(snapshotFromJson(json)!.history[0].outputs).toEqual([]);
 	});
 });
