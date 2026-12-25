@@ -1,12 +1,28 @@
+import { CHAINS } from '../chains.js';
 import { describe, expect, it } from 'vitest';
-import { decodeAddress, encodeAddress } from '../grs/address.js';
+import { decodeAddress as decodeAddressOn, encodeAddress as encodeAddressOn } from '../grs/address.js';
 import { SendError } from '../grs/coinselect.js';
-import { deriveOutput } from '../grs/keys.js';
-import { verifyInput } from '../grs/sign.js';
-import { parseTx } from '../grs/tx.js';
-import { discover, fetchTx, newDiscoverCache } from './discover.js';
+import { deriveOutput as deriveOutputOn } from '../grs/keys.js';
+import { verifyInput as verifyInputOn } from '../grs/sign.js';
+import { parseTx as parseTxOn } from '../grs/tx.js';
+import { discover as discoverOn, fetchTx as fetchTxOn, newDiscoverCache } from './discover.js';
 import { FakeChain, ownScript, TEST_SEED, TEST_XPUBS } from './fake-chain.test-util.js';
-import { buildDraft, normalizeFeeRate, signDraft } from './send.js';
+import { buildDraft, normalizeFeeRate as normalizeFeeRateOn, signDraft as signDraftOn } from './send.js';
+
+const GRS = CHAINS.grs;
+const encodeAddress = (script: Uint8Array) => encodeAddressOn(GRS, script);
+const decodeAddress = (input: string) => decodeAddressOn(GRS, input);
+const deriveOutput = (xpub: string | undefined, kind: Parameters<typeof deriveOutputOn>[2], branch: 0 | 1, index: number) =>
+	deriveOutputOn(GRS, xpub!, kind, branch, index);
+const parseTx = (raw: Uint8Array) => parseTxOn(GRS, raw);
+const verifyInput = (tx: Parameters<typeof verifyInputOn>[1], i: number, prevouts: Parameters<typeof verifyInputOn>[3]) =>
+	verifyInputOn(GRS, tx, i, prevouts);
+const discover = (backend: FakeChain, xpubs: typeof TEST_XPUBS, cache: ReturnType<typeof newDiscoverCache>) =>
+	discoverOn(GRS, backend, xpubs, cache);
+const fetchTx = (backend: FakeChain, id: string, cache: ReturnType<typeof newDiscoverCache>) => fetchTxOn(GRS, backend, id, cache);
+const normalizeFeeRate = (rate: number) => normalizeFeeRateOn(GRS, rate);
+const signDraft = (draft: Parameters<typeof signDraftOn>[1], seed: Uint8Array, prevTxs: Parameters<typeof signDraftOn>[3]) =>
+	signDraftOn(GRS, draft, seed, prevTxs);
 
 const dest = encodeAddress(new Uint8Array([0, 20, ...new Uint8Array(20).fill(9)]));
 
@@ -28,7 +44,7 @@ async function prevTxsOf(chain: FakeChain, cache: ReturnType<typeof newDiscoverC
 describe('buildDraft / signDraft', () => {
 	it('builds a signed transaction whose inputs all verify and whose change goes to p2wpkh change index nextIndex', async () => {
 		const { chain, cache, snapshot } = await funded();
-		const draft = buildDraft({ snapshot, xpubs: TEST_XPUBS, destination: dest, amount: 150_000n, feeRate: 2 });
+		const draft = buildDraft({ chain: GRS, snapshot, xpubs: TEST_XPUBS, destination: dest, amount: 150_000n, feeRate: 2 });
 		expect(draft.inputs.length).toBeGreaterThan(1);
 		expect(draft.amount).toBe(150_000n);
 		expect(draft.total).toBe(150_000n + draft.fee);
@@ -50,7 +66,7 @@ describe('buildDraft / signDraft', () => {
 
 	it('signing does not mutate the draft', async () => {
 		const { chain, cache, snapshot } = await funded();
-		const draft = buildDraft({ snapshot, xpubs: TEST_XPUBS, destination: dest, amount: 5_000n, feeRate: 1 });
+		const draft = buildDraft({ chain: GRS, snapshot, xpubs: TEST_XPUBS, destination: dest, amount: 5_000n, feeRate: 1 });
 		const prevTxs = await prevTxsOf(chain, cache, draft.inputs.map((u) => u.txid));
 		signDraft(draft, TEST_SEED, prevTxs);
 		expect(draft.tx.ins.every((i) => i.witness.length === 0 && i.scriptSig.length === 0)).toBe(true);
@@ -58,7 +74,7 @@ describe('buildDraft / signDraft', () => {
 
 	it('signs a draft held behind proxies (as a UI state store would)', async () => {
 		const { chain, cache, snapshot } = await funded();
-		const draft = buildDraft({ snapshot, xpubs: TEST_XPUBS, destination: dest, amount: 5_000n, feeRate: 1 });
+		const draft = buildDraft({ chain: GRS, snapshot, xpubs: TEST_XPUBS, destination: dest, amount: 5_000n, feeRate: 1 });
 		const prevTxs = await prevTxsOf(chain, cache, draft.inputs.map((u) => u.txid));
 		const deep = <T>(o: T): T =>
 			typeof o === 'object' && o !== null && !(o instanceof Uint8Array)
@@ -70,7 +86,7 @@ describe('buildDraft / signDraft', () => {
 
 	it('refuses to sign when the key does not match the prevout script', async () => {
 		const { chain, cache, snapshot } = await funded();
-		const draft = buildDraft({ snapshot, xpubs: TEST_XPUBS, destination: dest, amount: 5_000n, feeRate: 1 });
+		const draft = buildDraft({ chain: GRS, snapshot, xpubs: TEST_XPUBS, destination: dest, amount: 5_000n, feeRate: 1 });
 		const prevTxs = await prevTxsOf(chain, cache, draft.inputs.map((u) => u.txid));
 		draft.inputs[0] = { ...draft.inputs[0], index: draft.inputs[0].index + 5 };
 		expect(() => signDraft(draft, TEST_SEED, prevTxs)).toThrowError(
@@ -80,7 +96,7 @@ describe('buildDraft / signDraft', () => {
 
 	it('spends everything with amount "max"', async () => {
 		const { snapshot } = await funded();
-		const draft = buildDraft({ snapshot, xpubs: TEST_XPUBS, destination: dest, amount: 'max', feeRate: 1 });
+		const draft = buildDraft({ chain: GRS, snapshot, xpubs: TEST_XPUBS, destination: dest, amount: 'max', feeRate: 1 });
 		expect(draft.tx.outs).toHaveLength(1);
 		expect(draft.inputs).toHaveLength(4);
 		expect(draft.total).toBe(210_000n);
@@ -90,7 +106,7 @@ describe('buildDraft / signDraft', () => {
 	it('clamps any fee rate below 1 up to 1 and rejects NaN / Infinity / above 1000', async () => {
 		const { snapshot } = await funded();
 		const mk = (feeRate: number) =>
-			buildDraft({ snapshot, xpubs: TEST_XPUBS, destination: dest, amount: 5_000n, feeRate });
+			buildDraft({ chain: GRS, snapshot, xpubs: TEST_XPUBS, destination: dest, amount: 5_000n, feeRate });
 		for (const low of [0.2, 0, -3]) expect(mk(low).fee).toBe(mk(1).fee);
 		expect(normalizeFeeRate(1000)).toBe(1000); // the ceiling itself is allowed (this wallet is just too small to afford it)
 		expect(() => mk(1000)).toThrowError(expect.objectContaining({ code: 'send.insufficient' }));
@@ -101,7 +117,7 @@ describe('buildDraft / signDraft', () => {
 	it('propagates coin selection errors', async () => {
 		const { snapshot } = await funded();
 		expect(() =>
-			buildDraft({ snapshot, xpubs: TEST_XPUBS, destination: dest, amount: 9_999_000n, feeRate: 1 })
+			buildDraft({ chain: GRS, snapshot, xpubs: TEST_XPUBS, destination: dest, amount: 9_999_000n, feeRate: 1 })
 		).toThrow(SendError);
 	});
 });

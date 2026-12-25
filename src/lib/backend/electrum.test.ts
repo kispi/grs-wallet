@@ -1,10 +1,15 @@
+import { CHAINS, type Chain } from '../chains.js';
 import { createHash } from 'node:crypto';
 import { Block } from 'groestlcoinjs-lib';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sha256 } from '../grs/hash.js';
-import { createElectrumBackend, MAX_FRAME_CHARS, MAX_ROWS } from './electrum.js';
+import { createElectrumBackend as createElectrumBackendOn, MAX_FRAME_CHARS, MAX_ROWS } from './electrum.js';
 import { BackendError, type ChainBackend, type ConnectionStatus } from './types.js';
+
+const GRS = CHAINS.grs;
+const createElectrumBackend = (url: string, WebSocketCtor: Parameters<typeof createElectrumBackendOn>[2]) =>
+	createElectrumBackendOn(GRS, url, WebSocketCtor);
 
 const fixtures = JSON.parse(
 	readFileSync(new URL('../../../tests/fixtures/mainnet.json', import.meta.url), 'utf8')
@@ -678,5 +683,151 @@ describe('robustness', () => {
 		ws().drop();
 		await assertion;
 		b.close();
+	});
+});
+
+describe('per coin', () => {
+	const multicoin = JSON.parse(readFileSync(new URL('../../../tests/fixtures/multicoin.json', import.meta.url), 'utf8')) as {
+		headers: Record<'btc' | 'doge', { header: string; next: string }>;
+	};
+	const open = async (chain: Chain, servers: string | readonly string[] = 'wss://example.invalid') => {
+		const b = createElectrumBackendOn(chain, servers, FakeWebSocket as never);
+		const p = b.connect();
+		await handshakeOn(ws());
+		await p;
+		return { b, sock: ws() };
+	};
+	const answer = async <T>(sock: FakeWebSocket, request: Promise<T>, method: string, result: unknown): Promise<T> => {
+		await flush();
+		sock.reply(method, result);
+		return request;
+	};
+
+	it('takes the first 80 bytes of a Dogecoin header with merged-mining data', async () => {
+		const { header, next } = multicoin.headers.doge;
+		const { b, sock } = await open(CHAINS.doge);
+		const hash = await answer(sock, b.getBlockHash(5), 'blockchain.block.header', header);
+		expect(hash).toBe(hex(fromHex(next).slice(4, 36).reverse()));
+		const time = await answer(sock, b.getBlockTime(5), 'blockchain.block.header', header);
+		expect(time).toBe(Buffer.from(header, 'hex').readUInt32LE(68));
+		await expect(answer(sock, b.getBlockTime(5), 'blockchain.block.header', header.slice(0, 158))).rejects.toMatchObject({
+			code: 'backend.badData'
+		});
+		b.close();
+	});
+
+	it.each([CHAINS.grs, CHAINS.btc, CHAINS.ltc])('$id takes exactly 80 bytes of header', async (chain) => {
+		const { b, sock } = await open(chain);
+		for (const length of [79, 81]) {
+			await expect(answer(sock, b.getBlockTime(5), 'blockchain.block.header', '00'.repeat(length))).rejects.toMatchObject({
+				code: 'backend.badData'
+			});
+		}
+		b.close();
+	});
+
+	it('estimates the fee for 3 blocks, rounded up to sat/vB', async () => {
+		const { b, sock } = await open(CHAINS.btc);
+		expect(await answer(sock, b.estimateFeeRate(), 'blockchain.estimatefee', 0.00001359)).toBe(2);
+		expect(sock.last('blockchain.estimatefee').params).toEqual([3]);
+		for (const unknown of [-1, 0, null, '0.1']) {
+			expect(await answer(sock, b.estimateFeeRate(), 'blockchain.estimatefee', unknown)).toBeNull();
+		}
+		const failed = b.estimateFeeRate();
+		await flush();
+		sock.fail('blockchain.estimatefee', 'no estimate');
+		expect(await failed).toBeNull();
+		b.close();
+	});
+
+	it.each([CHAINS.grs, CHAINS.doge])('$id never asks for an estimate', async (chain) => {
+		const { b, sock } = await open(chain);
+		expect(await b.estimateFeeRate()).toBeNull();
+		expect(sock.sent.some((r) => r.method === 'blockchain.estimatefee')).toBe(false);
+		b.close();
+	});
+
+	it("accepts Dogecoin's relay fee and bounds it", async () => {
+		const { b, sock } = await open(CHAINS.doge);
+		expect(await answer(sock, b.relayFeeRate(), 'blockchain.relayfee', 0.001)).toBe(100);
+		expect(await answer(sock, b.relayFeeRate(), 'blockchain.relayfee', 1)).toBe(100_000);
+		await expect(answer(sock, b.relayFeeRate(), 'blockchain.relayfee', 1.00001)).rejects.toMatchObject({
+			code: 'backend.badData'
+		});
+		b.close();
+	});
+
+	it('bounds a listed value by the most the coin can have', async () => {
+		const row = (value: number) => [{ tx_hash: 'cc'.repeat(32), tx_pos: 0, height: 1, value }];
+		const doge = await open(CHAINS.doge);
+		// 200 million DOGE is above 2^53 koinu.
+		const big = await answer(doge.sock, doge.b.listUnspent(new Uint8Array([1])), 'blockchain.scripthash.listunspent', row(2e16));
+		expect(big[0].value).toBe(20_000_000_000_000_000n);
+		doge.b.close();
+		const btc = await open(CHAINS.btc);
+		await expect(
+			answer(btc.sock, btc.b.listUnspent(new Uint8Array([1])), 'blockchain.scripthash.listunspent', row(2.1e15 + 2))
+		).rejects.toMatchObject({ code: 'backend.badData' });
+		btc.b.close();
+	});
+
+	describe('server list', () => {
+		const LIST = ['wss://a.invalid', 'wss://b.invalid', 'wss://c.invalid'];
+		/** Runs the backoff until the next socket is opened (and no further: an unanswered one is abandoned in turn). */
+		const reconnectAfter = async () => {
+			const before = FakeWebSocket.instances.length;
+			while (FakeWebSocket.instances.length === before) await vi.advanceTimersByTimeAsync(500);
+			return ws().url;
+		};
+
+		it('moves to the next server when connecting fails, around the list', async () => {
+			const b = createElectrumBackendOn(CHAINS.btc, LIST, FakeWebSocket as never);
+			let changes = 0;
+			b.onServerChange(() => changes++);
+			b.connect().catch(() => {});
+			expect(ws().url).toBe(LIST[0]);
+			for (const next of [LIST[1], LIST[2], LIST[0]]) {
+				ws().drop();
+				expect(await reconnectAfter()).toBe(next);
+			}
+			expect(changes).toBeGreaterThanOrEqual(3);
+			b.close();
+		});
+
+		it('stays on a server whose connection was stable', async () => {
+			const { b, sock } = await open(CHAINS.btc, LIST);
+			const change = vi.fn();
+			b.onServerChange(change);
+			await vi.advanceTimersByTimeAsync(30_000);
+			sock.drop();
+			expect(await reconnectAfter()).toBe(LIST[0]);
+			expect(change).not.toHaveBeenCalled();
+			b.close();
+		});
+
+		it('tells listeners before the requests on the old server fail', async () => {
+			const { b, sock } = await open(CHAINS.btc, LIST);
+			const order: string[] = [];
+			b.onServerChange(() => order.push('server'));
+			const request = b.relayFeeRate().catch(() => order.push('failed'));
+			await flush();
+			sock.drop();
+			await request;
+			expect(order).toEqual(['server', 'failed']);
+			b.close();
+		});
+
+		it('never rotates a single server or one closed by the wallet', async () => {
+			const one = await open(CHAINS.btc, ['wss://only.invalid']);
+			const change = vi.fn();
+			one.b.onServerChange(change);
+			one.sock.drop();
+			expect(await reconnectAfter()).toBe('wss://only.invalid');
+			one.b.close();
+			const many = await open(CHAINS.btc, LIST);
+			many.b.onServerChange(change);
+			many.b.close();
+			expect(change).not.toHaveBeenCalled();
+		});
 	});
 });

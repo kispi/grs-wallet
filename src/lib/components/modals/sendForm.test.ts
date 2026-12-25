@@ -1,15 +1,22 @@
+import { CHAINS } from '../../chains.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-	feeWarnings,
+	feeWarnings as feeWarningsOn,
 	createPreparer,
 	entryStep,
 	isSyncing,
 	keyFromEvent,
-	keypadPress,
+	keypadPress as keypadPressOn,
 	sendFailureOutcome,
 	shortAddress,
-	validateSendForm
+	validateSendForm as validateSendFormOn
 } from './sendForm.js';
+
+const GRS = CHAINS.grs;
+const keypadPress = (value: string, key: string) => keypadPressOn(GRS, value, key);
+const validateSendForm = (input: Omit<Parameters<typeof validateSendFormOn>[0], 'chain'>) =>
+	validateSendFormOn({ chain: GRS, ...input });
+const feeWarnings = (args: Omit<Parameters<typeof feeWarningsOn>[0], 'chain'>) => feeWarningsOn({ chain: GRS, ...args });
 
 // m/84'/17'/0'/0/0 of the public BIP39 test mnemonic ("abandon ... about").
 const ADDR = 'grs1qrm2uggqj846nljryvmuga56vtwfey0dtnc4z55';

@@ -1,6 +1,6 @@
 import { base58, bech32, bech32m } from '@scure/base';
-import { groestlChecksum, hash160 } from './hash.js';
-import { GRS } from './params.js';
+import type { Chain } from '../chains.js';
+import { hash160 } from './hash.js';
 
 export type ScriptType = 'p2pkh' | 'p2sh' | 'p2wpkh' | 'p2wsh' | 'p2tr';
 
@@ -9,7 +9,7 @@ export type AddressErrorCode =
 	| 'address.checksum'
 	| 'address.network'
 	| 'address.witnessVersion'
-	/** A valid p2tr address that this wallet does not send to (see TAPROOT_SEND). */
+	/** A valid p2tr address that this wallet does not send to (see `Chain.taprootSend`). */
 	| 'address.taprootSend';
 
 export class AddressError extends Error {
@@ -65,8 +65,8 @@ export function p2trScript(outputKeyXOnly: Uint8Array): Uint8Array {
 	return cat(bytes(OP_1, 32), outputKeyXOnly);
 }
 
-function checkSum(payload: Uint8Array): Uint8Array {
-	return cat(payload, groestlChecksum(payload));
+function checkSum(chain: Chain, payload: Uint8Array): Uint8Array {
+	return cat(payload, chain.checksum(payload));
 }
 
 function equal(a: Uint8Array, b: Uint8Array): boolean {
@@ -95,33 +95,45 @@ function classify(script: Uint8Array): { type: ScriptType; version?: number; pro
 	throw new AddressError('address.invalid');
 }
 
-export function encodeAddress(script: Uint8Array): string {
+export function encodeAddress(chain: Chain, script: Uint8Array): string {
 	const { type, version, program } = classify(script);
-	if (type === 'p2pkh') return base58.encode(checkSum(cat(bytes(GRS.p2pkh), program)));
-	if (type === 'p2sh') return base58.encode(checkSum(cat(bytes(GRS.p2sh), program)));
+	if (type === 'p2pkh') return base58.encode(checkSum(chain, cat(bytes(chain.p2pkh), program)));
+	if (type === 'p2sh') return base58.encode(checkSum(chain, cat(bytes(chain.p2sh), program)));
+	// A witness program has no address on a chain without segwit.
+	if (chain.hrp === null) throw new AddressError('address.invalid');
 	const words = [version!, ...bech32.toWords(program)];
-	return (version === 0 ? bech32 : bech32m).encode(GRS.hrp, words);
+	return (version === 0 ? bech32 : bech32m).encode(chain.hrp, words);
 }
 
 // Letters, then the separator, then a data part: the shape of any bech32 string.
 const BECH32_SHAPE = /^[a-z]{2,5}1[a-z0-9]{6,}$/i;
 
-// Base58 addresses (F..., 3..., 1...) are mixed-case and can accidentally fit the shape,
-// so a mixed-case string is only treated as bech32 when it claims our own prefix
-// (to report it as invalid rather than as a bad base58 checksum).
-function looksBech32(text: string): boolean {
-	if (!BECH32_SHAPE.test(text)) return false;
-	const singleCase = text === text.toLowerCase() || text === text.toUpperCase();
-	return singleCase || text.toLowerCase().startsWith(`${GRS.hrp}1`);
+function isChecksummedBase58(chain: Chain, text: string): boolean {
+	try {
+		const raw = base58.decode(text);
+		return raw.length >= 5 && equal(raw.slice(-4), chain.checksum(raw.slice(0, -4)));
+	} catch {
+		return false;
+	}
 }
 
-function decodeBech32(text: string): { type: ScriptType; script: Uint8Array } {
+// Base58 addresses are mixed-case and can accidentally fit the shape (a Litecoin "Ltc1..." one even starts like
+// bech32), so a valid base58 address is never taken for bech32, and a mixed-case string is only treated as bech32
+// when it claims our own prefix (to report it as invalid rather than as a bad base58 checksum).
+function looksBech32(chain: Chain, text: string): boolean {
+	if (!BECH32_SHAPE.test(text) || isChecksummedBase58(chain, text)) return false;
+	const singleCase = text === text.toLowerCase() || text === text.toUpperCase();
+	return singleCase || (chain.hrp !== null && text.toLowerCase().startsWith(`${chain.hrp}1`));
+}
+
+function decodeBech32(chain: Chain, text: string): { type: ScriptType; script: Uint8Array } {
 	// Mixed case is invalid (BIP173); all upper is fine.
 	if (text !== text.toLowerCase() && text !== text.toUpperCase())
 		throw new AddressError('address.invalid');
 	const lower = text.toLowerCase();
 	const hrp = lower.slice(0, lower.lastIndexOf('1'));
-	if (hrp !== GRS.hrp) throw new AddressError('address.network');
+	// A chain without segwit (hrp null) accepts no bech32 at all.
+	if (hrp !== chain.hrp) throw new AddressError('address.network');
 
 	let words: number[] | undefined;
 	let encoding: 'bech32' | 'bech32m' | undefined;
@@ -159,7 +171,7 @@ function decodeBech32(text: string): { type: ScriptType; script: Uint8Array } {
 	throw new AddressError('address.invalid');
 }
 
-function decodeBase58(text: string): { type: ScriptType; script: Uint8Array } {
+function decodeBase58(chain: Chain, text: string): { type: ScriptType; script: Uint8Array } {
 	let raw: Uint8Array;
 	try {
 		raw = base58.decode(text);
@@ -168,16 +180,16 @@ function decodeBase58(text: string): { type: ScriptType; script: Uint8Array } {
 	}
 	if (raw.length < 5) throw new AddressError('address.invalid');
 	const payload = raw.slice(0, -4);
-	if (!equal(raw.slice(-4), groestlChecksum(payload))) throw new AddressError('address.checksum');
+	if (!equal(raw.slice(-4), chain.checksum(payload))) throw new AddressError('address.checksum');
 	if (payload.length !== 21) throw new AddressError('address.invalid');
 	const hash = payload.slice(1);
-	if (payload[0] === GRS.p2pkh) return { type: 'p2pkh', script: cat(bytes(OP_DUP, OP_HASH160, 20), hash, bytes(OP_EQUALVERIFY, OP_CHECKSIG)) };
-	if (payload[0] === GRS.p2sh) return { type: 'p2sh', script: cat(bytes(OP_HASH160, 20), hash, bytes(OP_EQUAL)) };
+	if (payload[0] === chain.p2pkh) return { type: 'p2pkh', script: cat(bytes(OP_DUP, OP_HASH160, 20), hash, bytes(OP_EQUALVERIFY, OP_CHECKSIG)) };
+	if (payload[0] === chain.p2sh) return { type: 'p2sh', script: cat(bytes(OP_HASH160, 20), hash, bytes(OP_EQUAL)) };
 	throw new AddressError('address.network');
 }
 
-export function decodeAddress(input: string): { type: ScriptType; script: Uint8Array } {
+export function decodeAddress(chain: Chain, input: string): { type: ScriptType; script: Uint8Array } {
 	const text = input.trim();
 	if (!text) throw new AddressError('address.invalid');
-	return looksBech32(text) ? decodeBech32(text) : decodeBase58(text);
+	return looksBech32(chain, text) ? decodeBech32(chain, text) : decodeBase58(chain, text);
 }

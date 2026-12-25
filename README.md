@@ -1,6 +1,19 @@
 # GRS Wallet
 
-A non-custodial web wallet for Groestlcoin (GRS). It is a static single-page app: there is no server component, and the browser talks to an Electrum server over WebSocket. The default server is a relay run by the operator of the hosted site; it forwards to Groestlcoin's public Electrum servers, so the relay (like the upstream server) can see which addresses your wallet queries. You can set your own `wss://` server in the settings. Details: [SECURITY.md](SECURITY.md).
+A non-custodial web wallet for Groestlcoin (GRS), Bitcoin (BTC), Litecoin (LTC) and Dogecoin (DOGE): one recovery phrase and one password, four coins. It is a static single-page app: there is no server component, and the browser talks to Electrum servers over WebSocket. Whoever runs a server can see which addresses your wallet asks it about. The default GRS server is a relay run by the operator of the hosted site; the default BTC, LTC and DOGE servers are public servers run by third parties. You can set your own `wss://` server per coin in the settings. Details: [SECURITY.md](SECURITY.md).
+
+## Coins
+
+| Coin | Receive addresses | Also found and spendable | Derivation (account 0) |
+| --- | --- | --- | --- |
+| GRS | `grs1q…`, `3…` | `grs1p…`, `F…` | `m/84'·86'·49'·44'/17'/0'` |
+| BTC | `bc1q…`, `3…` | `bc1p…`, `1…` | `m/84'·86'·49'·44'/0'/0'` |
+| LTC | `ltc1q…`, `M…` | `ltc1p…`, `L…` | `m/84'·86'·49'·44'/2'/0'` |
+| DOGE | `D…` | none | `m/44'/3'/0'` |
+
+- Payments to taproot addresses are possible on BTC and LTC.
+- Litecoin's old `3…` addresses are refused (they cannot be told apart from Bitcoin addresses), and so are MWEB (`ltcmweb1…`) addresses. Coins received through MWEB are not shown.
+- A wallet created by an earlier version holds GRS only until you turn the other coins on (it asks for your password once).
 
 ## Run
 
@@ -50,4 +63,5 @@ The Groestlcoin logo belongs to the Groestlcoin project (artwork from [github.co
 - 빌드는 재현 가능해요(같은 커밋, 같은 Node 버전이면 바이트까지 같아요). 배포할 때마다 `/release.json`(커밋과 파일별 SHA-256)을 공개하고 GitHub Release에도 붙여요.
 - `npm run verify-deployment`는 배포된 커밋을 직접 빌드해서 사이트가 내려주는 모든 파일과 대조해요.
 - 서버를 믿고 싶지 않다면 Release의 단일 HTML 파일(`grs-wallet-<태그>.html`)과 `SHA256SUMS`를 받아 해시를 확인한 뒤 디스크에서 열어요. 직접 빌드해도 돼요. 단일 파일은 `file://`로 열기 때문에 브라우저에 따라 저장소 제약이 있고 결제 링크(`/pay`)는 지원하지 않아요. 자세한 한계는 [SECURITY.md](SECURITY.md)를 보세요.
+- GRS·BTC·LTC·DOGE를 복구 문구 하나로 써요. BTC·LTC·DOGE의 기본 서버는 제3자가 운영해서, 그 서버는 조회한 주소를 볼 수 있어요. 설정에서 코인마다 서버를 바꿀 수 있어요.
 - 큰 금액은 하드웨어·오프라인 지갑에 두세요. 취약점 제보는 admin@gravex.app 로 보내 주세요.

@@ -1,5 +1,10 @@
+import { CHAINS } from './chains.js';
 import { describe, expect, it } from 'vitest';
-import { explorerAddressUrl, explorerTxUrl } from './explorer.js';
+import { explorerAddressUrl as explorerAddressUrlOn, explorerTxUrl as explorerTxUrlOn } from './explorer.js';
+
+const GRS = CHAINS.grs;
+const explorerTxUrl = (id: string) => explorerTxUrlOn(GRS, id);
+const explorerAddressUrl = (address: string) => explorerAddressUrlOn(GRS, address);
 
 const ID = 'a'.repeat(32) + '0123456789abcdef0123456789abcdef';
 

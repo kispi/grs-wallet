@@ -1,7 +1,26 @@
+import { CHAINS } from '../chains.js';
 import { describe, expect, it } from 'vitest';
 import { AddressError } from './address.js';
-import { accountXpub, deriveOutput, mnemonicToSeed, type AccountKind } from './keys.js';
-import { buildPaymentUri, buildShareLink, parsePaymentText, shareOrigin } from './uri.js';
+import {
+	accountXpub as accountXpubOn,
+	deriveOutput as deriveOutputOn,
+	mnemonicToSeed,
+	type AccountKind
+} from './keys.js';
+import {
+	buildPaymentUri as buildPaymentUriOn,
+	buildShareLink as buildShareLinkOn,
+	parsePaymentText as parsePaymentTextOn,
+	shareOrigin
+} from './uri.js';
+
+const GRS = CHAINS.grs;
+const accountXpub = (seed: Uint8Array, kind: AccountKind) => accountXpubOn(GRS, seed, kind);
+const deriveOutput = (xpub: string | undefined, kind: AccountKind, branch: 0 | 1, index: number) =>
+	deriveOutputOn(GRS, xpub!, kind, branch, index);
+const buildPaymentUri = (address: string, amount?: bigint) => buildPaymentUriOn(GRS, address, amount);
+const buildShareLink = (origin: string, address: string, amount?: bigint) => buildShareLinkOn(GRS, origin, address, amount);
+const parsePaymentText = (text: string) => parsePaymentTextOn(GRS, text);
 
 // m/84'/17'/0'/0/0 of the public BIP39 test mnemonic ("abandon ... about").
 const ADDR = 'grs1qrm2uggqj846nljryvmuga56vtwfey0dtnc4z55';

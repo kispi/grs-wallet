@@ -1,7 +1,8 @@
 import { bytesToHex as hex, hexToBytes as fromHex } from '@noble/hashes/utils.js';
 import { BackendError, type ChainBackend } from '../backend/types.js';
+import type { Chain } from '../chains.js';
 import { encodeAddress } from '../grs/address.js';
-import { ACCOUNT_KINDS, deriveOutput, type AccountKind } from '../grs/keys.js';
+import { ACCOUNT_KINDS, deriveOutput, type AccountKind, type Xpubs } from '../grs/keys.js';
 import type { Utxo } from '../grs/coinselect.js';
 import { parseTx, type Tx } from '../grs/tx.js';
 
@@ -76,6 +77,7 @@ function limiter(max: number): <T>(fn: () => Promise<T>) => Promise<T> {
 
 /** Fetches (cached) and parses a transaction; the backend has already checked the bytes hash to `id`. */
 export async function fetchTx(
+	chain: Chain,
 	backend: ChainBackend,
 	id: string,
 	cache: DiscoverCache,
@@ -86,7 +88,7 @@ export async function fetchTx(
 	const raw = await limit(() => backend.getTransaction(id));
 	let tx: Tx;
 	try {
-		tx = parseTx(raw);
+		tx = parseTx(chain, raw);
 	} catch {
 		throw new BackendError('backend.badData', 'unparseable transaction');
 	}
@@ -94,9 +96,9 @@ export async function fetchTx(
 	return tx;
 }
 
-function addressOf(script: Uint8Array): string | null {
+function addressOf(chain: Chain, script: Uint8Array): string | null {
 	try {
-		return encodeAddress(script);
+		return encodeAddress(chain, script);
 	} catch {
 		return null;
 	}
@@ -104,14 +106,15 @@ function addressOf(script: Uint8Array): string | null {
 
 interface Own {
 	kind: AccountKind;
-	chain: 0 | 1;
+	branch: 0 | 1;
 	index: number;
 	script: Uint8Array;
 }
 
 export async function discover(
+	chain: Chain,
 	backend: ChainBackend,
-	xpubs: Record<AccountKind, string>,
+	xpubs: Xpubs,
 	cache: DiscoverCache = newDiscoverCache()
 ): Promise<Snapshot> {
 	const limit = limiter(MAX_IN_FLIGHT);
@@ -122,7 +125,9 @@ export async function discover(
 	) as Snapshot['nextIndex'];
 	const utxoLists: Utxo[][] = [];
 
-	async function scanLane(kind: AccountKind, chain: 0 | 1): Promise<void> {
+	async function scanLane(kind: AccountKind, branch: 0 | 1): Promise<void> {
+		const xpub = xpubs[kind];
+		if (!xpub) throw new Error('wallet.corrupt');
 		let scanned = 0;
 		let lastUsed = -1;
 		// Each round fetches every index the gap rule currently requires; finding a used one widens the target.
@@ -133,15 +138,15 @@ export async function discover(
 			scanned = target;
 			await Promise.all(
 				indexes.map(async (index) => {
-					const { script } = deriveOutput(xpubs[kind], kind, chain, index);
-					own.set(hex(script), { kind, chain, index, script });
+					const { script } = deriveOutput(chain, xpub, kind, branch, index);
+					own.set(hex(script), { kind, branch, index, script });
 					const hist = await limit(() => backend.getHistory(script));
 					if (hist.length === 0) return;
 					if (hist.length > MAX_HISTORY_PER_SCRIPT)
 						throw new BackendError('backend.badData', 'history too long');
 					// Used only if a hash-checked transaction really pays this script (a spend implies an earlier
 					// receive, which is in the same history), so the server cannot widen the scan with unrelated txids.
-					const txs = await Promise.all(hist.map((h) => fetchTx(backend, h.txid.toLowerCase(), cache, limit)));
+					const txs = await Promise.all(hist.map((h) => fetchTx(chain, backend, h.txid.toLowerCase(), cache, limit)));
 					const want = hex(script);
 					if (!txs.some((t) => t.outs.some((o) => hex(o.script) === want))) return;
 					lastUsed = Math.max(lastUsed, index);
@@ -154,7 +159,7 @@ export async function discover(
 							value: u.value,
 							script,
 							kind,
-							chain,
+							chain: branch,
 							index,
 							height: Math.max(0, u.height)
 						}))
@@ -162,13 +167,13 @@ export async function discover(
 				})
 			);
 		}
-		const key = chain === 0 ? 'receive' : 'change';
+		const key = branch === 0 ? 'receive' : 'change';
 		nextIndex[kind][key] = lastUsed + 1;
 	}
 
-	await Promise.all(ACCOUNT_KINDS.flatMap((k) => ([0, 1] as const).map((c) => scanLane(k, c))));
+	await Promise.all(chain.accountKinds.flatMap((k) => ([0, 1] as const).map((b) => scanLane(k, b))));
 
-	await Promise.all([...historyByTx.keys()].map((id) => fetchTx(backend, id, cache, limit)));
+	await Promise.all([...historyByTx.keys()].map((id) => fetchTx(chain, backend, id, cache, limit)));
 
 	// Outputs that pay us, so inputs spending them can be recognised without further lookups.
 	const ownOutputs = new Map<string, bigint>();
@@ -195,7 +200,7 @@ export async function discover(
 		[...listed.values()].map(async (u): Promise<Utxo | null> => {
 			let tx: Tx;
 			try {
-				tx = await fetchTx(backend, u.txid, cache, limit);
+				tx = await fetchTx(chain, backend, u.txid, cache, limit);
 			} catch (e) {
 				if (e instanceof BackendError && e.code === 'backend.badData') return null;
 				throw e;
@@ -217,7 +222,7 @@ export async function discover(
 			const mine = own.has(hex(o.script));
 			if (mine) delta += o.value;
 			if (mine || funded)
-				outputs.push({ vout, address: addressOf(o.script), value: o.value, own: mine, held: mine && byOutpoint.has(`${id}:${vout}`) });
+				outputs.push({ vout, address: addressOf(chain, o.script), value: o.value, own: mine, held: mine && byOutpoint.has(`${id}:${vout}`) });
 		});
 		for (const i of tx.ins) delta -= ownOutputs.get(`${i.txid}:${i.vout}`) ?? 0n;
 		return { txid: id, height, time: height > 0 ? cache.times.get(height)! : null, delta, outputs };

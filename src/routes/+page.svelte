@@ -3,6 +3,7 @@
 	import { i18n } from '#lib/i18n.svelte.js';
 	import { modal } from '#lib/modal.svelte.js';
 	import { takePayment, type Payment } from '#lib/payLink.js';
+	import { toast } from '#lib/toast.svelte.js';
 	import { restoreRequest } from '#lib/restoreRequest.svelte.js';
 	import { wallet } from '#lib/wallet/wallet.svelte.js';
 	import Home from '#lib/components/Home.svelte';
@@ -53,12 +54,33 @@
 		});
 	});
 
-	// A /pay link waits here until the wallet exists (after onboarding, if need be). It only fills the sheet in.
+	/** A payment link for a coin that is not turned on yet. */
+	let waiting = $state.raw<Payment | null>(null);
+
+	// A /pay link waits here until the wallet exists (after onboarding, if need be). It selects the coin and only fills
+	// the sheet in.
 	$effect(() => {
 		if (wallet.phase !== 'ready') return;
 		untrack(() => {
 			const payment = takePayment();
-			if (payment) openSend(payment);
+			if (!payment) return;
+			// Never switch coins under a payment that is being sent.
+			if (wallet.sending) return void toast.error(i18n.error('send.inProgress'));
+			wallet.selectChain(payment.coin);
+			if (wallet.enabled) openSend(payment);
+			else waiting = payment;
+		});
+	});
+
+	// Opens the sheet once the coin has been turned on; choosing another coin instead drops the link.
+	$effect(() => {
+		const payment = waiting;
+		if (!payment) return;
+		const selected = wallet.chain.id === payment.coin;
+		if (selected && !wallet.enabled) return;
+		untrack(() => {
+			waiting = null;
+			if (selected) openSend(payment);
 		});
 	});
 

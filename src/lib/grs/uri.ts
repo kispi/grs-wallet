@@ -1,15 +1,20 @@
+import { CHAIN_IDS, CHAINS, type Chain } from '../chains.js';
 import { AddressError, decodeAddress, encodeAddress } from './address.js';
 import { formatAmount, parseAmount } from './amount.js';
-import { TAPROOT_SEND } from './params.js';
 
-const SCHEME = 'groestlcoin:';
-
-export function buildPaymentUri(address: string, amount?: bigint): string {
-	return `${SCHEME}${address}${amount === undefined ? '' : `?amount=${formatAmount(amount)}`}`;
+export function buildPaymentUri(chain: Chain, address: string, amount?: bigint): string {
+	return `${chain.uriScheme}:${address}${amount === undefined ? '' : `?amount=${formatAmount(amount)}`}`;
 }
 
-export function buildShareLink(origin: string, address: string, amount?: bigint): string {
-	return `${origin.replace(/\/+$/, '')}/pay#${buildPaymentUri(address, amount)}`;
+export function buildShareLink(chain: Chain, origin: string, address: string, amount?: bigint): string {
+	return `${origin.replace(/\/+$/, '')}/pay#${buildPaymentUri(chain, address, amount)}`;
+}
+
+/** The coin whose URI scheme starts `text`, or null when it starts with none of them. */
+export function schemeChain(text: string): Chain | null {
+	const lower = text.toLowerCase();
+	const id = CHAIN_IDS.find((c) => lower.startsWith(`${CHAINS[c].uriScheme}:`));
+	return id ? CHAINS[id] : null;
 }
 
 /** Where the hosted wallet lives; share links point here when this page itself is not served over http(s). */
@@ -36,25 +41,31 @@ function fragmentOfShareLink(text: string): string {
 }
 
 /**
- * Accepts a bare address, a groestlcoin: URI, or a share link (`https://…/pay#groestlcoin:…`).
- * Throws AddressError for an invalid address (or a p2tr one while TAPROOT_SEND is off), any other `#`, a repeated amount, or an unknown `req-` parameter;
- * an unparsable amount is dropped, not an error.
+ * Accepts a bare address, a BIP21 URI of `chain`, or a share link (`https://…/pay#<scheme>:…`).
+ * Throws AddressError for an invalid address (or a p2tr one while the chain does not send to taproot), a URI of
+ * another coin (`address.network`), any other `#`, a repeated amount, or an unknown `req-` parameter; an unparsable
+ * amount is dropped, not an error.
  */
-export function parsePaymentText(text: string): { address: string; amount?: bigint } {
+export function parsePaymentText(chain: Chain, text: string): { address: string; amount?: bigint } {
 	let body = text.trim();
 	if (body.includes('#')) {
 		body = fragmentOfShareLink(body);
-		if (!body.toLowerCase().startsWith(SCHEME)) throw invalid();
+		if (!schemeChain(body)) throw invalid();
 	}
 	if (body.includes('#')) throw invalid();
-	if (body.toLowerCase().startsWith(SCHEME)) body = body.slice(SCHEME.length);
+	const scheme = schemeChain(body);
+	if (scheme) {
+		// Never reinterpreted: a payment meant for one coin must not be paid in another.
+		if (scheme.id !== chain.id) throw new AddressError('address.network');
+		body = body.slice(scheme.uriScheme.length + 1);
+	}
 
 	const q = body.indexOf('?');
 	const addressText = q >= 0 ? body.slice(0, q) : body;
 	// Normalizes case (QR codes upper-case bech32) so callers always get the canonical form.
-	const decoded = decodeAddress(addressText);
-	if (decoded.type === 'p2tr' && !TAPROOT_SEND) throw new AddressError('address.taprootSend');
-	const address = encodeAddress(decoded.script);
+	const decoded = decodeAddress(chain, addressText);
+	if (decoded.type === 'p2tr' && !chain.taprootSend) throw new AddressError('address.taprootSend');
+	const address = encodeAddress(chain, decoded.script);
 
 	let amount: bigint | null = null;
 	if (q >= 0) {
@@ -62,7 +73,7 @@ export function parsePaymentText(text: string): { address: string; amount?: bigi
 		for (const key of params.keys()) if (key.toLowerCase().startsWith('req-')) throw invalid();
 		const amounts = params.getAll('amount');
 		if (amounts.length > 1) throw invalid();
-		if (amounts.length === 1) amount = parseAmount(amounts[0]);
+		if (amounts.length === 1) amount = parseAmount(chain, amounts[0]);
 	}
 	return amount === null ? { address } : { address, amount };
 }

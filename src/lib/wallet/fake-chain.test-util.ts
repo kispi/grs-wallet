@@ -1,19 +1,18 @@
 // Test-only: a small in-memory chain model behind the ChainBackend interface. Never import from app code.
 import { BackendError, type ChainBackend, type ConnectionStatus } from '../backend/types.js';
-import { GENESIS_HASH } from '../grs/params.js';
-import { ACCOUNT_KINDS, accountXpub, deriveOutput, mnemonicToSeed, type AccountKind } from '../grs/keys.js';
+import { CHAINS, type Chain } from '../chains.js';
+import { accountXpubs, deriveOutput, mnemonicToSeed, type AccountKind } from '../grs/keys.js';
 import { parseTx, serializeTx, txid, type Tx } from '../grs/tx.js';
 
 // Public BIP39 test vector; holds nothing.
 export const TEST_MNEMONIC =
 	'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
 export const TEST_SEED = mnemonicToSeed(TEST_MNEMONIC);
-export const TEST_XPUBS = Object.fromEntries(
-	ACCOUNT_KINDS.map((k) => [k, accountXpub(TEST_SEED, k)])
-) as Record<AccountKind, string>;
+export const xpubsOf = (chain: Chain) => accountXpubs(chain, TEST_SEED) as Record<AccountKind, string>;
+export const TEST_XPUBS = xpubsOf(CHAINS.grs);
 
-export const ownScript = (kind: AccountKind, chain: 0 | 1, index: number): Uint8Array =>
-	deriveOutput(TEST_XPUBS[kind], kind, chain, index).script;
+export const ownScript = (kind: AccountKind, branch: 0 | 1, index: number, chain: Chain = CHAINS.grs): Uint8Array =>
+	deriveOutput(chain, xpubsOf(chain)[kind], kind, branch, index).script;
 
 const hex = (b: Uint8Array): string => Buffer.from(b).toString('hex');
 const EXTERNAL_PREV = '11'.repeat(32);
@@ -26,6 +25,8 @@ export interface FakeTxSpec {
 }
 
 export class FakeChain implements ChainBackend {
+	constructor(readonly chain: Chain = CHAINS.grs) {}
+
 	txs = new Map<string, { raw: Uint8Array; tx: Tx; height: number }>();
 	historyCalls: string[] = [];
 	broadcasts: Uint8Array[] = [];
@@ -34,6 +35,7 @@ export class FakeChain implements ChainBackend {
 	/** Added to every listUnspent value, to model a lying server. */
 	inflateBy = 0n;
 	feeRate = 2;
+	estimate: number | null = null;
 	online = true;
 	broadcastImpl: ((raw: Uint8Array) => Promise<string>) | null = null;
 	private statusCb: ((s: ConnectionStatus) => void) | null = null;
@@ -61,7 +63,7 @@ export class FakeChain implements ChainBackend {
 			outs: spec.outs.map((o) => ({ ...o })),
 			locktime: 0
 		};
-		const id = txid(tx);
+		const id = txid(this.chain, tx);
 		this.txs.set(id, { raw: serializeTx(tx), tx, height: spec.height });
 		return id;
 	}
@@ -137,15 +139,15 @@ export class FakeChain implements ChainBackend {
 
 	async getBlockHash(): Promise<string> {
 		await this.tick();
-		return GENESIS_HASH;
+		return this.chain.genesisHash;
 	}
 
 	async broadcast(raw: Uint8Array): Promise<string> {
 		this.broadcasts.push(raw);
 		if (this.broadcastImpl) return this.broadcastImpl(raw);
 		await this.tick();
-		const tx = parseTx(raw);
-		const id = txid(tx);
+		const tx = parseTx(this.chain, raw);
+		const id = txid(this.chain, tx);
 		this.txs.set(id, { raw, tx, height: 0 });
 		return id;
 	}
@@ -153,5 +155,18 @@ export class FakeChain implements ChainBackend {
 	async relayFeeRate(): Promise<number> {
 		await this.tick();
 		return this.feeRate;
+	}
+
+	async estimateFeeRate(): Promise<number | null> {
+		await this.tick();
+		return this.estimate;
+	}
+
+	private serverCb: (() => void) | null = null;
+	onServerChange(cb: () => void): void {
+		this.serverCb = cb;
+	}
+	changeServer(): void {
+		this.serverCb?.();
 	}
 }

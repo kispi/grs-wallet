@@ -1,4 +1,6 @@
 import encodeQR from 'qr';
+import type { ChainId } from '../../chains.js';
+import { coinMarkShapes, COIN_MARK_SIZE } from './coinMark.js';
 import { markDefs, markShapes } from './grsMark.js';
 
 /** Quiet zone, in modules (the encoder draws it into the matrix). Scanners need it, so it is drawn even on a dark page. */
@@ -21,12 +23,12 @@ const plateSide = (modules: number) => Math.round((modules * MARK_SHARE) / 2) * 
 
 /**
  * A QR code as a standalone SVG string: a white square with the dark modules drawn as one path of horizontal
- * runs. The colours are fixed (black on white) so the code scans in dark mode too. With `mark`, the Groestlcoin mark
+ * runs. The colours are fixed (black on white) so the code scans in dark mode too. With `mark`, that coin's mark
  * sits on a white plate in the middle and the code is encoded with error correction H, but only when that is safe:
  * the symbol must be version 6 or lower (no centre alignment pattern) and the plate at most 6% of its modules.
  * Otherwise the plain code is drawn, with the default error correction and no mark.
  */
-export function qrSvg(text: string, options: { mark?: boolean } = {}): string {
+export function qrSvg(text: string, options: { mark?: ChainId } = {}): string {
 	let matrix: Matrix = encodeQR(text, 'raw', { border: BORDER });
 	let plate = 0;
 	if (options.mark) {
@@ -55,10 +57,15 @@ export function qrSvg(text: string, options: { mark?: boolean } = {}): string {
 	if (plate) {
 		// One module of white around the disc inside the plate.
 		const edge = (size - plate) / 2;
-		const scale = (plate - 2) / 904;
+		const at = `translate(${size / 2} ${size / 2})`;
+		const shapes =
+			options.mark === 'grs'
+				? `<g shape-rendering="geometricPrecision" transform="${at} scale(${(plate - 2) / 904}) translate(-478 -478)">${markShapes('qm')}</g>`
+				: `<g shape-rendering="geometricPrecision" transform="${at} scale(${(plate - 2) / COIN_MARK_SIZE}) translate(${-COIN_MARK_SIZE / 2} ${-COIN_MARK_SIZE / 2})">${coinMarkShapes(options.mark!)}</g>`;
 		overlay =
-			`<defs>${markDefs('qm')}</defs><rect x="${edge}" y="${edge}" width="${plate}" height="${plate}" fill="#fff"/>` +
-			`<g shape-rendering="geometricPrecision" transform="translate(${size / 2} ${size / 2}) scale(${scale}) translate(-478 -478)">${markShapes('qm')}</g>`;
+			(options.mark === 'grs' ? `<defs>${markDefs('qm')}</defs>` : '') +
+			`<rect x="${edge}" y="${edge}" width="${plate}" height="${plate}" fill="#fff"/>` +
+			shapes;
 	}
 	return (
 		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges">` +

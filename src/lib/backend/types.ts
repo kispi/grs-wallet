@@ -27,21 +27,28 @@ export interface ChainBackend {
 	): Promise<{ txid: string; vout: number; value: bigint; height: number }[]>;
 	/** Throws backend.badData if the returned bytes do not hash to the requested txid. */
 	getTransaction(txid: string): Promise<Uint8Array>;
-	/** Block timestamp: uint32 LE at offset 68 of the 80-byte header. */
+	/** Block timestamp: uint32 LE at offset 68 of the header. */
 	getBlockTime(height: number): Promise<number>;
 	/** Hash of the block at `height`, computed locally from the server's 80-byte header. */
 	getBlockHash(height: number): Promise<string>;
 	/** Throws backend.rejected (detail = server message) if the network refuses the transaction. */
 	broadcast(raw: Uint8Array): Promise<string>;
-	/** sat/vB, rounded up, at least 1. */
+	/** The server's relay minimum in sat/vB, rounded up, at least 1. */
 	relayFeeRate(): Promise<number>;
+	/**
+	 * The server's `blockchain.estimatefee` in sat/vB, rounded up; null when the chain does not use it or the server
+	 * has no usable answer. Only ever an input to the default rate, which the wallet bounds.
+	 */
+	estimateFeeRate(): Promise<number | null>;
 	/** Fires with the tip height on every (re)subscription and on every new block. */
 	onNewBlock(cb: (height: number) => void): void;
 	onStatus(cb: (s: ConnectionStatus) => void): void;
+	/** Fires when the next connection will go to another server than the last one: what was synced no longer counts. */
+	onServerChange(cb: () => void): void;
 }
 
 /**
- * Relay run by the wallet's operator: it terminates TLS with a CA-signed certificate and forwards to Groestlcoin's public
+ * GRS relay run by the wallet's operator: it terminates TLS with a CA-signed certificate and forwards to Groestlcoin's public
  * Electrum servers (browsers refuse the self-signed certificate on one of them, and the other one fell behind the chain).
  */
 export const DEFAULT_SERVER = 'wss://electrum-grs.gravex.app';

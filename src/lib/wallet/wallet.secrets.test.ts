@@ -25,7 +25,7 @@ it('stores no mnemonic word or seed bytes after create', async () => {
 	const all: Record<string, unknown> = {};
 	for (const k of keys) all[String(k)] = await storage.get(String(k));
 	db.close();
-	expect(Object.keys(all).sort()).toEqual(['snapshot', 'vault', 'xpubs']);
+	expect(Object.keys(all).sort()).toEqual(['snapshot', 'vault', 'xpubs', 'xpubs:btc', 'xpubs:doge', 'xpubs:ltc']);
 
 	const text = JSON.stringify(all, (_k, v) => (typeof v === 'bigint' ? v.toString() : v));
 	// The test mnemonic is 11 x "abandon" + "about"; every one of its words must be absent.

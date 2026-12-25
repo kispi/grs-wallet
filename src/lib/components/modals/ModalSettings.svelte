@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { DEFAULT_SERVER } from '#lib/backend/types.js';
 	import { probeServer } from '#lib/backend/probe.js';
 	import { i18n, type Locale } from '#lib/i18n.svelte.js';
 	import { modal } from '#lib/modal.svelte.js';
@@ -21,16 +20,23 @@
 	const COMMIT_URL = `${SOURCE_URL}/commit/${__APP_COMMIT_FULL__}`;
 	const RELEASE_URL = `${SOURCE_URL}/releases/tag/v${__APP_VERSION__}`;
 	const VERIFY_URL = `${SOURCE_URL}#verify-what-is-deployed`;
+	/** The server shown and edited here is the one of the coin selected when settings were opened. */
+	const chain = wallet.chain;
+	$effect(() => {
+		if (wallet.chain.id !== chain.id) close();
+	});
+
 	let versionOpen = $state(false);
 	const LOCALES: { code: Locale; label: string }[] = [
 		{ code: 'ko', label: 'settings.languageKo' },
 		{ code: 'en', label: 'settings.languageEn' }
 	];
 
-	let serverText = $state(settings.serverUrl);
+	const currentServer = () => settings.customServer(chain.id) ?? chain.servers[0];
+	let serverText = $state(currentServer());
 	let serverError = $state('');
 	let checking = $state(false);
-	const changed = $derived(serverText.trim() !== settings.serverUrl);
+	const changed = $derived(serverText.trim() !== currentServer());
 
 	let alive = true;
 	onDestroy(() => (alive = false));
@@ -40,26 +46,27 @@
 		serverError = '';
 		checking = true;
 		try {
-			const result = await saveServer(serverText, { probe: probeServer, apply, alive: () => alive });
+			const result = await saveServer(serverText, { probe: (url) => probeServer(chain, url), apply, alive: () => alive });
 			if (result === 'invalid') serverError = i18n.error('settings.serverUrl');
 			else if (result === 'unreachable') serverError = i18n.error('settings.serverUnreachable');
-			else if (result === 'wrongNetwork') serverError = i18n.error('settings.serverWrongNetwork');
+			else if (result === 'wrongNetwork') serverError = i18n.t('errors.settings.serverWrongNetwork', { coin: chain.ticker });
 		} finally {
 			checking = false;
 		}
 	}
 
-	function apply(url: string) {
-		settings.serverUrl = url;
-		serverText = url;
-		wallet.reconnect();
+	/** `null` goes back to the built-in servers. */
+	function apply(url: string | null) {
+		settings.setServer(chain.id, url);
+		serverText = currentServer();
+		wallet.reconnect(chain.id);
 		toast.success(i18n.t('settings.serverSaved'));
 	}
 
-	// The built-in server is known, so going back to it is never blocked by a probe.
+	// The built-in servers are known, so going back to them is never blocked by a probe.
 	function useDefault() {
 		serverError = '';
-		apply(DEFAULT_SERVER);
+		apply(null);
 	}
 
 	async function showMnemonic() {
@@ -131,7 +138,7 @@
 		}}
 	>
 		<Field
-			label={i18n.t('settings.server')}
+			label={i18n.t('settings.server', { coin: chain.ticker })}
 			bind:value={serverText}
 			error={serverError}
 			hint={`${i18n.t('settings.serverHint')}\n${i18n.t('settings.serverPrivacy')}`}
@@ -139,7 +146,7 @@
 			autocomplete="off"
 			autocapitalize="none"
 			spellcheck={false}
-			placeholder={DEFAULT_SERVER}
+			placeholder={chain.servers[0]}
 			mono
 			oninput={() => (serverError = '')}
 		/>
@@ -147,7 +154,7 @@
 			<Button type="submit" variant="secondary" loading={checking} disabled={!changed || checking}>
 				{i18n.t('settings.save')}
 			</Button>
-			{#if settings.serverUrl !== DEFAULT_SERVER || serverText !== DEFAULT_SERVER}
+			{#if settings.customServer(chain.id) !== null || serverText !== chain.servers[0]}
 				<Button variant="ghost" disabled={checking} onclick={useDefault}>{i18n.t('settings.serverDefault')}</Button>
 			{/if}
 		</div>

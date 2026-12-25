@@ -1,3 +1,4 @@
+import { CHAINS } from '../chains.js';
 import { randomBytes } from 'node:crypto';
 import { bech32, bech32m } from 'bech32'; // test-only: crafts negative vectors
 import bs58grscheck from 'bs58grscheck';
@@ -7,14 +8,18 @@ import { describe, expect, it } from 'vitest';
 import { base58 } from '@scure/base';
 import {
 	AddressError,
-	decodeAddress,
-	encodeAddress,
+	decodeAddress as decodeAddressOn,
+	encodeAddress as encodeAddressOn,
 	p2pkhScript,
 	p2shP2wpkhScript,
 	p2trScript,
 	p2wpkhScript
 } from './address.js';
 import { groestlChecksum, hash160, sha256, taggedHash } from './hash.js';
+
+const GRS = CHAINS.grs;
+const encodeAddress = (script: Uint8Array) => encodeAddressOn(GRS, script);
+const decodeAddress = (input: string) => decodeAddressOn(GRS, input);
 
 initEccLib(ecc);
 const net = networks.bitcoin; // groestlcoinjs-lib's mainnet: bech32 'grs', pubKeyHash 36, scriptHash 5

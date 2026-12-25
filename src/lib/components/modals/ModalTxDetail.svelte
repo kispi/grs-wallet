@@ -5,12 +5,19 @@
 	import { toast } from '#lib/toast.svelte.js';
 	import type { HistoryItem, HistoryOutput } from '#lib/wallet/discover.js';
 	import { rowView } from '#lib/components/historyRow.js';
+	import { wallet } from '#lib/wallet/wallet.svelte.js';
 	import Button from '#lib/components/ui/Button.svelte';
 
 	let { item, close }: { item: HistoryItem; close: (value?: unknown) => void } = $props();
 
+	/** The coin of this transaction: the one selected when the sheet was opened. */
+	const chain = wallet.chain;
+	$effect(() => {
+		if (wallet.chain.id !== chain.id) close();
+	});
+
 	const view = $derived(rowView(item));
-	const explorerUrl = $derived(explorerTxUrl(item.txid));
+	const explorerUrl = $derived(explorerTxUrl(chain, item.txid));
 
 	const sentTo = $derived(item.outputs.filter((o) => !o.own));
 	const mine = $derived(item.outputs.filter((o) => o.own));
@@ -30,7 +37,7 @@
 	<div class="flex flex-col gap-1">
 		<dt class="tx-label">{label}</dt>
 		{#each outputs as out, i (i)}
-			{@const url = out.address === null ? null : explorerAddressUrl(out.address)}
+			{@const url = out.address === null ? null : explorerAddressUrl(chain, out.address)}
 			<dd class="flex items-stretch overflow-hidden rounded-2xl bg-card shadow-card" data-testid={out.own ? 'tx-own-address' : 'tx-sent-address'}>
 				<button
 					type="button"
@@ -40,7 +47,7 @@
 				>
 					<span class="font-mono text-sm break-all">{out.address ?? i18n.t('tx.noAddress')}</span>
 					<span class="flex flex-wrap gap-x-3 text-sm text-muted">
-						<span class="num">{i18n.amount(out.value)} GRS</span>
+						<span class="num">{i18n.amount(out.value)} {chain.ticker}</span>
 						{#if out.own}<span class={out.held ? 'font-medium text-success' : ''}>{i18n.t(out.held ? 'tx.held' : 'tx.spent')}</span>{/if}
 					</span>
 				</button>
@@ -68,7 +75,7 @@
 			<dt class="tx-label">{i18n.t('tx.amount')}</dt>
 			<dd class="fit-box">
 				<span class="num fit-num block font-medium [--fit-max:1.875rem] {view.direction === 'in' ? 'text-success' : ''}" style:--n={(view.sign + i18n.amount(item.delta)).length + 4}>
-					{view.sign}{i18n.amount(item.delta)} GRS
+					{view.sign}{i18n.amount(item.delta)} {chain.ticker}
 				</span>
 			</dd>
 			{#if view.direction !== 'none'}

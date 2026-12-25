@@ -94,7 +94,7 @@ const longestMarked = (() => {
 	let best = '';
 	for (let k = 0; k < 60; k++) {
 		const text = `groestlcoin:grs1q${'q'.repeat(k)}`;
-		if (hasMark(qrSvg(text, { mark: true }))) best = text;
+		if (hasMark(qrSvg(text, { mark: 'grs' }))) best = text;
 	}
 	return best;
 })();
@@ -115,7 +115,7 @@ describe('qrSvg centre mark', () => {
 	});
 
 	test.each(MARKED)('draws the mark with error correction H on a small centred plate: %s', (text) => {
-		const svg = qrSvg(text, { mark: true });
+		const svg = qrSvg(text, { mark: 'grs' });
 		expect(hasMark(svg)).toBe(true);
 		expect(eccLevel(svg)).toBe('H');
 		const n = modulesOf(svg);
@@ -128,7 +128,7 @@ describe('qrSvg centre mark', () => {
 	});
 
 	test.each(PLAIN)('draws the plain code, no mark, at the default level: %s', (text) => {
-		const svg = qrSvg(text, { mark: true });
+		const svg = qrSvg(text, { mark: 'grs' });
 		expect(hasMark(svg)).toBe(false);
 		expect(svg).toBe(qrSvg(text));
 		expect(eccLevel(svg)).toBe('M');
@@ -140,7 +140,7 @@ describe('qrSvg centre mark', () => {
 	});
 
 	test.each(MARKED)('still decodes with the whole plate blanked to white or to black: %s', (text) => {
-		const svg = qrSvg(text, { mark: true });
+		const svg = qrSvg(text, { mark: 'grs' });
 		const plate = plateOf(svg);
 		expect(decodes(blanked(svg, plate, false), text)).toBe(true);
 		expect(decodes(blanked(svg, plate, true), text)).toBe(true);
@@ -148,7 +148,7 @@ describe('qrSvg centre mark', () => {
 
 	test('control: the same blanking breaks error correction M, so the check discriminates; H keeps a wide margin', () => {
 		const text = `groestlcoin:${ADDRESS}`;
-		const strong = qrSvg(text, { mark: true });
+		const strong = qrSvg(text, { mark: 'grs' });
 		const weak = qrSvg(text);
 		const plate = plateOf(strong);
 		// Level M (the previous default) survives a plate this size only barely, and fails one module-pair larger.

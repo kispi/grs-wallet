@@ -1,3 +1,4 @@
+import { CHAINS } from '../chains.js';
 import BIP32Factory from 'bip32';
 import { initEccLib, networks, payments } from 'groestlcoinjs-lib';
 import * as ecc from 'tiny-secp256k1';
@@ -6,10 +7,9 @@ import { TAPROOT_RECEIVE } from './params.js';
 import {
 	ACCOUNT_KINDS,
 	MnemonicError,
-	RECEIVE_KINDS,
-	accountXpub,
-	deriveOutput,
-	derivePrivateKey,
+	accountXpub as accountXpubOn,
+	deriveOutput as deriveOutputOn,
+	derivePrivateKey as derivePrivateKeyOn,
 	generateMnemonic,
 	mnemonicToSeed,
 	normalizeMnemonic,
@@ -17,6 +17,13 @@ import {
 	taprootTweak,
 	type AccountKind
 } from './keys.js';
+
+const GRS = CHAINS.grs;
+const accountXpub = (seed: Uint8Array, kind: AccountKind) => accountXpubOn(GRS, seed, kind);
+const deriveOutput = (xpub: string | undefined, kind: AccountKind, branch: 0 | 1, index: number) =>
+	deriveOutputOn(GRS, xpub!, kind, branch, index);
+const derivePrivateKey = (seed: Uint8Array, kind: AccountKind, branch: 0 | 1, index: number) =>
+	derivePrivateKeyOn(GRS, seed, kind, branch, index);
 
 initEccLib(ecc);
 const bip32 = BIP32Factory(ecc);
@@ -52,7 +59,7 @@ describe('kinds', () => {
 		expect(ACCOUNT_KINDS).toEqual(['p2wpkh', 'p2tr', 'p2sh-p2wpkh', 'p2pkh']);
 		// Literal on purpose: flipping TAPROOT_RECEIVE must be a conscious change that also updates this test.
 		expect(TAPROOT_RECEIVE).toBe(false);
-		expect(RECEIVE_KINDS).toEqual(['p2wpkh', 'p2sh-p2wpkh']);
+		expect(GRS.receiveKinds).toEqual(['p2wpkh', 'p2sh-p2wpkh']);
 	});
 });
 

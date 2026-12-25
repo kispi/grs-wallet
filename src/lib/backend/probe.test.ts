@@ -1,7 +1,11 @@
+import { CHAINS } from '../chains.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GENESIS_HASH } from '../grs/params.js';
-import { probeServer } from './probe.js';
+import { probeServer as probeServerOn } from './probe.js';
 import type { ChainBackend } from './types.js';
+
+const GRS = CHAINS.grs;
+const probeServer = (url: string, create: Parameters<typeof probeServerOn>[2]) => probeServerOn(GRS, url, create);
 
 function fake(connect: () => Promise<void>, getBlockHash: (h: number) => Promise<string> = async () => GENESIS_HASH) {
 	const close = vi.fn();
@@ -17,7 +21,7 @@ describe('probeServer', () => {
 		const f = fake(() => Promise.resolve(), get);
 		const create = vi.fn(() => f.backend);
 		await expect(probeServer('wss://a.test', create)).resolves.toBe('ok');
-		expect(create).toHaveBeenCalledWith('wss://a.test');
+		expect(create).toHaveBeenCalledWith(GRS, 'wss://a.test');
 		expect(get).toHaveBeenCalledWith(0);
 		expect(f.close).toHaveBeenCalledTimes(1);
 	});

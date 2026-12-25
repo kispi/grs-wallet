@@ -1,7 +1,13 @@
+import { CHAINS } from '../chains.js';
 import { describe, expect, it } from 'vitest';
-import { discover, newDiscoverCache, snapshotFromJson, snapshotToJson } from './discover.js';
-import { encodeAddress } from '../grs/address.js';
+import { discover as discoverOn, newDiscoverCache, snapshotFromJson, snapshotToJson } from './discover.js';
+import { encodeAddress as encodeAddressOn } from '../grs/address.js';
 import { FakeChain, ownScript, TEST_XPUBS } from './fake-chain.test-util.js';
+
+const GRS = CHAINS.grs;
+const encodeAddress = (script: Uint8Array) => encodeAddressOn(GRS, script);
+const discover = (backend: FakeChain, xpubs: typeof TEST_XPUBS, cache?: Parameters<typeof discoverOn>[3]) =>
+	discoverOn(GRS, backend, xpubs, cache);
 
 const ext = new Uint8Array(22).fill(7); // someone else's script; never derived from the seed
 
