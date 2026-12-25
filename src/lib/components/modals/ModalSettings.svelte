@@ -5,7 +5,8 @@
 	import { modal } from '#lib/modal.svelte.js';
 	import { saveServer } from '#lib/saveServer.js';
 	import { withPasswordRetry } from '#lib/passwordRetry.js';
-	import { settings } from '#lib/settings.svelte.js';
+	import { prices } from '#lib/prices.svelte.js';
+	import { settings, type CurrencySetting } from '#lib/settings.svelte.js';
 	import { toast } from '#lib/toast.svelte.js';
 	import { wallet } from '#lib/wallet/wallet.svelte.js';
 	import Button from '#lib/components/ui/Button.svelte';
@@ -31,6 +32,8 @@
 		{ code: 'ko', label: 'settings.languageKo' },
 		{ code: 'en', label: 'settings.languageEn' }
 	];
+
+	const CURRENCIES: CurrencySetting[] = ['krw', 'usd', 'off'];
 
 	const currentServer = () => settings.customServer(chain.id) ?? chain.servers[0];
 	let serverText = $state(currentServer());
@@ -127,6 +130,19 @@
 			options={LOCALES.map((l) => ({ value: l.code, label: i18n.t(l.label) }))}
 			value={i18n.locale}
 			onselect={(code) => i18n.setLocale(code)}
+		/>
+	</div>
+
+	<div class="flex flex-col gap-2">
+		<span class="tx-label px-1">{i18n.t('settings.currency')}</span>
+		<Segmented
+			label={i18n.t('settings.currency')}
+			options={CURRENCIES.map((c) => ({ value: c, label: i18n.t(`settings.currency.${c}`) }))}
+			value={settings.currency}
+			onselect={(c) => {
+				settings.currency = c;
+				void prices.refresh();
+			}}
 		/>
 	</div>
 

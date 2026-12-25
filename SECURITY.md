@@ -40,6 +40,8 @@ The GRS relay exists because the public Groestlcoin Electrum servers cannot be u
 
 The "view in explorer" links open a third-party website (blockbook.groestlcoin.org, mempool.space, litecoinspace.org, dogechain.info) only when you press them; the app itself fetches nothing from them.
 
+Prices come from CoinGecko, and from CoinPaprika for a coin CoinGecko has no current price for. The request is the same for every wallet (all coins, KRW and USD), so these services see your IP address but not your addresses, balances or which coins you hold. Prices are only displayed; no amount that is signed depends on them. Turning prices off in the settings stops the requests.
+
 For large amounts use a hardware wallet or an offline wallet. Treat this wallet like cash in your pocket.
 
 ## Ways to verify what you are running

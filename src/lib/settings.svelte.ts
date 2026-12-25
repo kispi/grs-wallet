@@ -3,6 +3,8 @@ import { CHAIN_IDS, DEFAULT_COIN, isChainId, type Chain, type ChainId } from './
 import { validateServerUrl } from './serverUrl.js';
 
 export type Locale = 'ko' | 'en';
+/** What prices are shown in; `off` also means none are fetched. */
+export type CurrencySetting = 'krw' | 'usd' | 'off';
 
 const KEY = 'grs-wallet:settings';
 
@@ -33,6 +35,8 @@ class Settings {
 	/** Servers the person chose for the other coins; a coin without one uses the built-in list. */
 	#servers = $state.raw<Partial<Record<ChainId, string>>>({});
 	#coin = $state<ChainId>(DEFAULT_COIN);
+	/** Null until the person picks one: then it follows the language. */
+	#currency = $state<CurrencySetting | null>(null);
 
 	/** Reads stored values; call once from init, never at import time. */
 	load(): void {
@@ -53,6 +57,7 @@ class Settings {
 		}
 		this.#servers = servers;
 		if (isChainId(s.coin)) this.#coin = s.coin;
+		if (s.currency === 'krw' || s.currency === 'usd' || s.currency === 'off') this.#currency = s.currency;
 	}
 
 	get locale(): Locale {
@@ -60,6 +65,14 @@ class Settings {
 	}
 	set locale(v: Locale) {
 		this.#locale = v;
+		this.#save();
+	}
+
+	get currency(): CurrencySetting {
+		return this.#currency ?? (this.#locale === 'ko' ? 'krw' : 'usd');
+	}
+	set currency(v: CurrencySetting) {
+		this.#currency = v;
 		this.#save();
 	}
 
@@ -119,6 +132,7 @@ class Settings {
 			if (this.#serverUrl !== DEFAULT_SERVER) value.serverUrl = this.#serverUrl;
 			if (Object.keys(this.#servers).length) value.servers = this.#servers;
 			if (this.#coin !== DEFAULT_COIN) value.coin = this.#coin;
+			if (this.#currency) value.currency = this.#currency;
 			globalThis.localStorage?.setItem(KEY, JSON.stringify(value));
 		} catch {
 			// in-memory only

@@ -11,6 +11,7 @@
 
 - **공개 레포다.** 개인 정보(실명, 개인 메일, 보유량, 로컬 경로, 작성자 소유 주소·txid, 다른 비공개 프로젝트 이름)를 코드·문서·커밋·테스트 벡터에 넣지 않는다. 커밋 전 `git config user.email`이 `admin@gravex.app`인지 확인한다.
 - **런타임 의존성은 Tech Stack에 적힌 것뿐이다**: `@noble/curves` `@noble/hashes` `@scure/bip39` `@scure/bip32` `@scure/base` `hashes-grs` `qr`. 더 필요하면 멈추고 묻는다. UI 라이브러리·분석 도구·외부 폰트·외부 스크립트는 0개. 테스트 전용: `groestlcoinjs-lib` `bs58grscheck` `fake-indexeddb`.
+- **시세는 표시용이다**(`src/lib/prices.svelte.ts`): 보낼 금액·수수료·서명에 쓰지 않는다. CoinGecko → (없거나 하루 넘게 묵었으면) CoinPaprika. 요청은 모든 지갑이 같아야 한다(보유 코인·잔액이 드러나는 파라미터 금지). 새 외부 주소는 `vite.config.ts` CSP와 `SECURITY.md`에 같이 적는다.
 - **체인 상수는 `src/lib/chains.ts`에만 둔다.** 주소·키·서명·tx·코인 선택·URI·금액·조회·전송 함수는 `Chain`을 필수 인자로 받는다(전역 "현재 체인" 없음).
 
   | | GRS | BTC | LTC | DOGE |
