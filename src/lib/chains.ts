@@ -30,6 +30,8 @@ export interface FeeLimits {
 export interface Chain {
 	readonly id: ChainId;
 	readonly ticker: string;
+	/** This coin at the two price services (see `prices.svelte.ts`). */
+	readonly priceIds: { readonly gecko: string; readonly paprika: string };
 	/** BIP21 scheme, without the colon. */
 	readonly uriScheme: string;
 	/** Bech32 human-readable part; null on a chain without segwit. */
@@ -81,6 +83,7 @@ export const CHAINS: Readonly<Record<ChainId, Chain>> = {
 	grs: {
 		id: 'grs',
 		ticker: 'GRS',
+		priceIds: { gecko: 'groestlcoin', paprika: 'grs-groestlcoin' },
 		uriScheme: 'groestlcoin',
 		hrp: GRS.hrp,
 		coinType: GRS.coinType,
@@ -108,6 +111,7 @@ export const CHAINS: Readonly<Record<ChainId, Chain>> = {
 	btc: {
 		id: 'btc',
 		ticker: 'BTC',
+		priceIds: { gecko: 'bitcoin', paprika: 'btc-bitcoin' },
 		uriScheme: 'bitcoin',
 		hrp: 'bc',
 		coinType: 0,
@@ -133,6 +137,7 @@ export const CHAINS: Readonly<Record<ChainId, Chain>> = {
 	ltc: {
 		id: 'ltc',
 		ticker: 'LTC',
+		priceIds: { gecko: 'litecoin', paprika: 'ltc-litecoin' },
 		uriScheme: 'litecoin',
 		hrp: 'ltc',
 		coinType: 2,
@@ -159,6 +164,7 @@ export const CHAINS: Readonly<Record<ChainId, Chain>> = {
 	doge: {
 		id: 'doge',
 		ticker: 'DOGE',
+		priceIds: { gecko: 'dogecoin', paprika: 'doge-dogecoin' },
 		uriScheme: 'dogecoin',
 		hrp: null,
 		coinType: 3,

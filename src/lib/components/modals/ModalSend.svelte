@@ -2,6 +2,8 @@
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { backStack } from '#lib/backStack.js';
 	import { i18n } from '#lib/i18n.svelte.js';
+	import { parseAmount } from '#lib/grs/amount.js';
+	import { prices } from '#lib/prices.svelte.js';
 	import { explorerTxUrl } from '#lib/explorer.js';
 	import { groupDigits } from '#lib/grs/amount.js';
 	import { parsePaymentText } from '#lib/grs/uri.js';
@@ -112,6 +114,11 @@
 	const amountError = $derived(form.errors.amount && /[1-9]/.test(amountText) ? i18n.error(form.errors.amount) : '');
 	const warnings = $derived(draft ? feeWarnings({ chain, amount: draft.amount, fee: draft.fee, feeRate: form.feeRate }) : []);
 	/** What the amount line shows: grouped in threes for reading; `amountText` itself stays plain for parsing. */
+	/** What the typed (or whole) amount is worth; nothing for an amount that is not one yet. */
+	const amountWorth = $derived.by(() => {
+		const sats = isMax ? (draft?.amount ?? null) : parseAmount(chain, amountText);
+		return sats === null ? null : prices.worth(chain.id, sats);
+	});
 	const shownAmount = $derived(isMax ? (draft ? i18n.amount(draft.amount) : '…') : groupDigits(amountText || '0'));
 	const available = $derived(i18n.amount(wallet.snapshot?.confirmed ?? 0n));
 
@@ -414,7 +421,10 @@
 			<div class="fit-box">
 				<p class="num fit-num text-center leading-none font-medium [@media(min-height:601px)]:leading-tight [--fit-max:1.5rem] [text-shadow:var(--glow-text)] [@media(min-height:601px)]:[--fit-max:1.875rem] [@media(min-height:701px)]:[--fit-max:2.25rem]" style:--n={shownAmount.length} data-testid="amount" aria-live="polite" aria-atomic="true">{shownAmount}</p>
 			</div>
-			<p class="text-sm font-bold tracking-wider text-accent [@media(min-height:601px)]:text-base [@media(min-height:701px)]:text-lg">{chain.ticker}</p>
+			<p class="text-sm font-bold tracking-wider text-accent [@media(min-height:601px)]:text-base [@media(min-height:701px)]:text-lg">
+				{chain.ticker}
+				{#if amountWorth}<span class="num font-medium tracking-normal text-muted" data-testid="amount-worth">{amountWorth}</span>{/if}
+			</p>
 			<p class="text-base text-muted max-[700px]:text-sm" role="status">
 				{#if draft}
 					{i18n.t('send.feeApprox', { fee: i18n.amount(draft.fee), coin: chain.ticker })}
@@ -484,6 +494,7 @@
 				<dd class="fit-box">
 					<span class="num fit-num block font-medium [--fit-max:1.875rem] [text-shadow:var(--glow-text)]" style:--n={i18n.amount(draft.amount).length + 4} data-testid="confirm-amount">{i18n.amount(draft.amount)} {chain.ticker}</span>
 				</dd>
+				{#if prices.of(chain.id)}<dd class="num text-base text-muted">{prices.worth(chain.id, draft.amount)}</dd>{/if}
 			</div>
 			<div class="flex flex-wrap items-baseline justify-between gap-x-3">
 				<dt class="tx-label">{i18n.t('send.fee')}</dt>

@@ -6,6 +6,7 @@
 	import { wallet } from '#lib/wallet/wallet.svelte.js';
 	import { toast } from '#lib/toast.svelte.js';
 	import { arrivedTotal, countUpValue, detectIncoming, type SeenTxids } from '#lib/components/celebrate.js';
+	import { prices } from '#lib/prices.svelte.js';
 	import { rowView } from '#lib/components/historyRow.js';
 	import ModalReceive from '#lib/components/modals/ModalReceive.svelte';
 	import ModalTxDetail from '#lib/components/modals/ModalTxDetail.svelte';
@@ -102,8 +103,19 @@
 
 	// The wallet already refreshes on every new block; coming back to the tab covers a sleeping connection.
 	function onVisibility() {
-		if (document.visibilityState === 'visible') void wallet.refresh().catch(() => {});
+		if (document.visibilityState !== 'visible') return;
+		void wallet.refresh().catch(() => {});
+		void prices.refresh();
 	}
+
+	const price = $derived(prices.of(coin));
+	$effect(() => {
+		untrack(() => void prices.refresh());
+		const timer = setInterval(() => {
+			if (document.visibilityState === 'visible') void prices.refresh();
+		}, 300_000);
+		return () => clearInterval(timer);
+	});
 
 	let turningOn = $state(false);
 	async function turnOn() {
@@ -199,6 +211,15 @@
 				<p class="num fit-num animate-rise-in text-left leading-tight font-semibold" style:--n={Math.max(shownText.length, balanceText.length)} data-testid="balance"><span aria-hidden="true">{shownText}</span><span class="sr-only">{balanceText}</span></p>
 			{/if}
 		</div>
+		{#if price}
+			<p class="num relative z-[2] flex flex-wrap items-baseline justify-between gap-x-3 text-sm text-(--hero-fg-soft)" data-testid="price">
+				<span class="text-base font-semibold text-(--hero-fg)">{loadingBalance ? '' : prices.worth(coin, balance)}</span>
+				<span>
+					1 {ticker} = {prices.format(price.value)}
+					{#if price.change !== null}<span class="ml-1 font-semibold" aria-label={`${i18n.t('home.change24h')} ${price.change.toFixed(1)}%`}>{price.change > 0 ? '+' : ''}{price.change.toFixed(1)}%</span>{/if}
+				</span>
+			</p>
+		{/if}
 		{#if pending > 0n}
 			<p class="num relative z-[2] mt-3 inline-flex items-center gap-2 self-start rounded-lg bg-white/16 py-1 pr-3 pl-2.5 text-sm font-medium">
 				<span class="size-1.5 animate-dot-pulse rounded-full bg-current" aria-hidden="true"></span>{i18n.t('home.receiving')} {'+' + i18n.amount(pending)} {ticker}

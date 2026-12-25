@@ -92,7 +92,8 @@ export default defineConfig({
 				mode: 'hash',
 				directives: {
 					'default-src': ['self'],
-					'connect-src': ['self', 'wss:'],
+					// Electrum servers (the person may pick any), and the two price services.
+					'connect-src': ['self', 'wss:', 'https://api.coingecko.com', 'https://api.coinpaprika.com'],
 					'img-src': ['self', 'data:', 'blob:'],
 					'style-src': ['self', 'unsafe-inline'],
 					'worker-src': ['self'],
