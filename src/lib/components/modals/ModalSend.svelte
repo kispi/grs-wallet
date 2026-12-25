@@ -342,7 +342,7 @@
 	{#if sent}
 		{@const explorerUrl = explorerTxUrl(chain, sent.txid)}
 		<div class="flex flex-col items-center gap-3 text-center" data-testid="sent">
-			<SentBurst />
+			<SentBurst coin={chain.id} />
 			<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="animate-rise-in text-2xl font-bold tracking-tight outline-none" style="animation-delay: 0.45s">{i18n.t('send.done')}</h2>
 			<div class="fit-box animate-rise-in" style="animation-delay: 0.55s">
 				<p class="num fit-num font-medium [--fit-max:1.875rem] [text-shadow:var(--glow-text)]" style:--n={i18n.amount(sent.amount).length + 4} data-testid="sent-amount">{i18n.amount(sent.amount)} {chain.ticker}</p>

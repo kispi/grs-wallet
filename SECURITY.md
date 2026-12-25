@@ -6,7 +6,7 @@ Email **admin@gravex.app**. Please do not open a public issue for a vulnerabilit
 
 ## What this wallet is, and what it cannot promise
 
-GRS Wallet is a non-custodial web wallet for GRS, BTC, LTC and DOGE. Your recovery words are created and used in your browser; the vault stored on your device is encrypted with a key derived from your password (scrypt, AES-256-GCM). Nothing is sent to us: there is no server component, the browser talks to Electrum servers over WebSocket (see "Default servers" below), and the app ships no analytics, no third-party scripts and no external fonts.
+Gravex Wallet is a non-custodial web wallet for GRS, BTC, LTC and DOGE. Your recovery words are created and used in your browser; the vault stored on your device is encrypted with a key derived from your password (scrypt, AES-256-GCM). Nothing is sent to us: there is no server component, the browser talks to Electrum servers over WebSocket (see "Default servers" below), and the app ships no analytics, no third-party scripts and no external fonts.
 
 **A web app cannot prove that it has no backdoor.** The code you run is downloaded from a server every time you open the site (or whenever the installed copy updates). A server that is compromised, or that is told to, can send different code to one visitor and the real code to everybody else. A hash comparison only vouches for the files that one check received at that moment; it says nothing about what a different visitor, or you a minute later, received. Everything below makes tampering easier to notice and gives you ways to not depend on the server, but none of it is a guarantee.
 

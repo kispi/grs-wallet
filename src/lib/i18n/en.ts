@@ -93,7 +93,7 @@ export const en = {
 	'send.syncing': 'Syncing your wallet…',
 	'send.notConnected': 'Not connected to the network yet. Please wait a moment.',
 
-	'onboarding.welcome': 'Your GRS wallet',
+	'app.name': 'Gravex Wallet',
 	'onboarding.create': 'Create a new wallet',
 	'onboarding.restore': 'I already have a wallet',
 	'onboarding.mnemonicTitle': 'Your recovery words',
@@ -109,7 +109,7 @@ export const en = {
 	'onboarding.passwordHint': 'At least 10 characters. It locks the wallet on this device.',
 	'onboarding.passwordMismatch': 'The passwords do not match',
 	'onboarding.passwordForgot': 'If you forget it, you will need your recovery words.',
-	'onboarding.tagline': 'Send and receive {coin}. Your keys stay on this device.',
+	'onboarding.tagline': 'Four coins in one wallet. Your keys stay on this device.',
 	'onboarding.createStepWords': 'Step 1 of 3',
 	'onboarding.createStepQuiz': 'Step 2 of 3',
 	'onboarding.createStepPassword': 'Step 3 of 3',

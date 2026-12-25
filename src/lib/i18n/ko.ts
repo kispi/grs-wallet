@@ -94,7 +94,7 @@ export const ko = {
 	'send.syncing': '지갑을 동기화하는 중…',
 	'send.notConnected': '아직 네트워크에 연결되지 않았어요. 잠시만 기다려 주세요.',
 
-	'onboarding.welcome': '나의 GRS 지갑',
+	'app.name': 'Gravex Wallet',
 	'onboarding.create': '새 지갑 만들기',
 	'onboarding.restore': '이미 지갑이 있어요',
 	'onboarding.mnemonicTitle': '복구 단어',
@@ -110,7 +110,7 @@ export const ko = {
 	'onboarding.passwordHint': '10자 이상이어야 해요. 이 기기에서 지갑을 잠그는 데 쓰여요.',
 	'onboarding.passwordMismatch': '비밀번호가 서로 달라요',
 	'onboarding.passwordForgot': '잊어버리면 복구 단어로 다시 만들어야 해요.',
-	'onboarding.tagline': '{coin}를 보내고 받아요. 열쇠는 이 기기에만 있어요.',
+	'onboarding.tagline': '네 가지 코인을 지갑 하나로. 열쇠는 이 기기에만 있어요.',
 	'onboarding.createStepWords': '1/3 단계',
 	'onboarding.createStepQuiz': '2/3 단계',
 	'onboarding.createStepPassword': '3/3 단계',

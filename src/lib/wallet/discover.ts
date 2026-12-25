@@ -43,8 +43,6 @@ export interface Snapshot {
 }
 
 export const GAP_LIMIT = 20;
-/** The live Electrum server throttles bursts, so at most this many requests are ever in flight. */
-export const MAX_IN_FLIGHT = 4;
 /** Hard ceiling on the index scanned per chain; beyond it the server is treated as lying. */
 export const MAX_SCAN_INDEX = 1000;
 /** More transactions than this on one script is not believable, and fetching them would stall the device. */
@@ -117,7 +115,7 @@ export async function discover(
 	xpubs: Xpubs,
 	cache: DiscoverCache = newDiscoverCache()
 ): Promise<Snapshot> {
-	const limit = limiter(MAX_IN_FLIGHT);
+	const limit = limiter(chain.maxInFlight);
 	const own = new Map<string, Own>(); // script hex -> where it came from
 	const historyByTx = new Map<string, number>(); // txid -> height (0 = unconfirmed)
 	const nextIndex = Object.fromEntries(

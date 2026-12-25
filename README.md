@@ -1,4 +1,4 @@
-# GRS Wallet
+# Gravex Wallet
 
 A non-custodial web wallet for Groestlcoin (GRS), Bitcoin (BTC), Litecoin (LTC) and Dogecoin (DOGE): one recovery phrase and one password, four coins. It is a static single-page app: there is no server component, and the browser talks to Electrum servers over WebSocket. Whoever runs a server can see which addresses your wallet asks it about. The default GRS server is a relay run by the operator of the hosted site; the default BTC, LTC and DOGE servers are public servers run by third parties. You can set your own `wss://` server per coin in the settings. Details: [SECURITY.md](SECURITY.md).
 
@@ -53,7 +53,9 @@ The single-file build routes by `#`, has no service worker, and web payment link
 
 Self-hosting: `deploy/infra.yml` is a CloudFormation template for the hosting stack (private S3 bucket, CloudFront with the required security headers and error mapping). The Route 53 alias records are not part of it.
 
-## Logo
+## Logos
+
+The Gravex Wallet mark and the BTC, LTC and DOGE marks are this project's own drawings.
 
 The Groestlcoin logo belongs to the Groestlcoin project (artwork from [github.com/Groestlcoin/groestlcoin](https://github.com/Groestlcoin/groestlcoin), an MIT-licensed project). This wallet is an independent project and is not affiliated with or endorsed by it.
 

@@ -1,5 +1,5 @@
 import { DEFAULT_SERVER, LEGACY_DEFAULT_SERVERS } from './backend/types.js';
-import { CHAIN_IDS, isChainId, type Chain, type ChainId } from './chains.js';
+import { CHAIN_IDS, DEFAULT_COIN, isChainId, type Chain, type ChainId } from './chains.js';
 import { validateServerUrl } from './serverUrl.js';
 
 export type Locale = 'ko' | 'en';
@@ -32,7 +32,7 @@ class Settings {
 	#serverUrl = $state(DEFAULT_SERVER);
 	/** Servers the person chose for the other coins; a coin without one uses the built-in list. */
 	#servers = $state.raw<Partial<Record<ChainId, string>>>({});
-	#coin = $state<ChainId>('grs');
+	#coin = $state<ChainId>(DEFAULT_COIN);
 
 	/** Reads stored values; call once from init, never at import time. */
 	load(): void {
@@ -52,7 +52,7 @@ class Settings {
 			if (url) servers[id] = url;
 		}
 		this.#servers = servers;
-		this.#coin = isChainId(s.coin) ? s.coin : 'grs';
+		if (isChainId(s.coin)) this.#coin = s.coin;
 	}
 
 	get locale(): Locale {
@@ -118,7 +118,7 @@ class Settings {
 			const value: Record<string, unknown> = { locale: this.#locale };
 			if (this.#serverUrl !== DEFAULT_SERVER) value.serverUrl = this.#serverUrl;
 			if (Object.keys(this.#servers).length) value.servers = this.#servers;
-			if (this.#coin !== 'grs') value.coin = this.#coin;
+			if (this.#coin !== DEFAULT_COIN) value.coin = this.#coin;
 			globalThis.localStorage?.setItem(KEY, JSON.stringify(value));
 		} catch {
 			// in-memory only

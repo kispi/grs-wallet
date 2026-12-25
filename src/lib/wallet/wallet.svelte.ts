@@ -12,7 +12,7 @@ import {
 	type ChainBackend,
 	type ConnectionStatus
 } from '../backend/types.js';
-import { CHAIN_IDS, CHAINS, type Chain, type ChainId } from '../chains.js';
+import { CHAIN_IDS, CHAINS, DEFAULT_COIN, type Chain, type ChainId } from '../chains.js';
 import { SendError } from '../grs/coinselect.js';
 import { accountXpubs, deriveOutput, mnemonicToSeed, parseMnemonic, type AccountKind, type Xpubs } from '../grs/keys.js';
 import { parseTx, txid, type Tx } from '../grs/tx.js';
@@ -136,7 +136,7 @@ class Coin {
 class Wallet {
 	#phase = $state<'loading' | 'empty' | 'ready'>('loading');
 	#sending = $state(false);
-	#active = $state<ChainId>('grs');
+	#active = $state<ChainId>(DEFAULT_COIN);
 
 	#deps: WalletDeps;
 	#coins: Record<ChainId, Coin> = {
@@ -214,6 +214,8 @@ class Wallet {
 			this.#coins[id].snapshot = snapFrom(await storage.get(storeKey('snapshot', id)));
 			this.#coins[id].xpubs = stored.xpubs;
 		}
+		// A wallet from before there were other coins opens on the one it has.
+		if (!this.#coin.xpubs) this.#active = 'grs';
 		this.#phase = 'ready';
 		this.#connect(this.#coin);
 	}
@@ -401,8 +403,8 @@ class Wallet {
 			}
 			this.#vault = null;
 			this.#phase = 'empty';
-			this.#active = 'grs';
-			settings.coin = 'grs';
+			this.#active = DEFAULT_COIN;
+			settings.coin = DEFAULT_COIN;
 		});
 	}
 

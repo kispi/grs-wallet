@@ -59,6 +59,7 @@ async function readyWallet() {
 }
 
 beforeEach(() => {
+	settings.coin = 'grs';
 	chain = new FakeChain();
 	chain.fund(ownScript('p2wpkh', 0, 0), 100_000n, 100);
 });

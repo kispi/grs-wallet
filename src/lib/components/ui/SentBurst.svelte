@@ -1,5 +1,8 @@
 <script lang="ts">
-	import GrsMark from './GrsMark.svelte';
+	import type { ChainId } from '#lib/chains.js';
+	import CoinMark from './CoinMark.svelte';
+
+	let { coin }: { coin: ChainId } = $props();
 
 	/**
 	 * A payment went out: the mark settles, a ring draws itself closed around it, a soft pulse and three thin arcs
@@ -38,7 +41,7 @@
 			/>
 		{/each}
 	</svg>
-	<GrsMark class="mark-glow animate-mark-in absolute inset-[24%] size-[52%]" />
+	<CoinMark {coin} class="mark-glow animate-mark-in absolute inset-[24%] size-[52%]" />
 	<svg viewBox="0 0 160 160" class="absolute inset-0 size-full overflow-visible" fill="none">
 		<g class="animate-badge-pop" style="transform-origin: 118px 118px; animation-delay: 0.75s">
 			<circle cx="118" cy="118" r="17" fill="var(--accent)" stroke="var(--bg)" stroke-width="3" />

@@ -173,12 +173,12 @@ describe('discover', () => {
 		expect(snap.confirmed).toBe(1_000n);
 	});
 
-	it('never has more than 4 backend calls in flight', async () => {
+	it('never has more backend calls in flight than the chain allows', async () => {
 		const chain = new FakeChain();
 		for (let i = 0; i < 10; i++) chain.fund(ownScript('p2wpkh', 0, i), 1000n, 100 + i, i);
 		await discover(chain, TEST_XPUBS);
 		expect(chain.maxInFlight).toBeGreaterThan(1);
-		expect(chain.maxInFlight).toBeLessThanOrEqual(4);
+		expect(chain.maxInFlight).toBeLessThanOrEqual(CHAINS.grs.maxInFlight);
 	});
 
 	it('reuses a cache across runs instead of refetching transactions', async () => {
