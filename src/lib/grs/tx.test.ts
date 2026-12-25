@@ -1,7 +1,12 @@
+import { CHAINS } from '../chains.js';
 import { readFileSync } from 'node:fs';
 import { Transaction } from 'groestlcoinjs-lib';
 import { describe, expect, it } from 'vitest';
-import { parseTx, serializeTx, txid, vsize } from './tx.js';
+import { parseTx as parseTxOn, serializeTx, txid as txidOn, vsize } from './tx.js';
+
+const GRS = CHAINS.grs;
+const parseTx = (raw: Uint8Array) => parseTxOn(GRS, raw);
+const txid = (tx: ReturnType<typeof parseTx>) => txidOn(GRS, tx);
 
 interface Fixture {
 	txid: string;

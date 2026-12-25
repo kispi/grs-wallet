@@ -1,5 +1,9 @@
+import { CHAINS } from '../chains.js';
 import { describe, expect, it } from 'vitest';
-import { formatAmount, formatAmountGrouped, groupDigits, parseAmount } from './amount.js';
+import { formatAmount, formatAmountGrouped, groupDigits, parseAmount as parseAmountOn } from './amount.js';
+
+const GRS = CHAINS.grs;
+const parseAmount = (text: string) => parseAmountOn(GRS, text);
 
 describe('parseAmount', () => {
 	it.each([

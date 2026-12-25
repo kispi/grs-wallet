@@ -1,3 +1,4 @@
+import { CHAINS } from '../chains.js';
 import { readFileSync } from 'node:fs';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { ripemd160 } from '@noble/hashes/legacy.js';
@@ -5,18 +6,39 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { initEccLib, Transaction } from 'groestlcoinjs-lib';
 import * as ecc from 'tiny-secp256k1';
 import { describe, expect, it } from 'vitest';
-import { deriveOutput, derivePrivateKey, mnemonicToSeed, accountXpub, ACCOUNT_KINDS, type AccountKind } from './keys.js';
+import {
+	deriveOutput as deriveOutputOn,
+	derivePrivateKey as derivePrivateKeyOn,
+	mnemonicToSeed,
+	accountXpub as accountXpubOn,
+	ACCOUNT_KINDS,
+	type AccountKind
+} from './keys.js';
 import { p2wpkhScript } from './address.js';
 import {
 	ecdsaSign,
-	sighashLegacy,
+	sighashLegacy as sighashLegacyOn,
 	sighashTaproot,
-	sighashWitnessV0,
-	signInput,
-	verifyInput,
+	sighashWitnessV0 as sighashWitnessV0On,
+	signInput as signInputOn,
+	verifyInput as verifyInputOn,
 	type Prevout
 } from './sign.js';
-import { parseTx, serializeTx, txid, type Tx } from './tx.js';
+import { parseTx as parseTxOn, serializeTx, txid as txidOn, type Tx } from './tx.js';
+
+const GRS = CHAINS.grs;
+const accountXpub = (seed: Uint8Array, kind: AccountKind) => accountXpubOn(GRS, seed, kind);
+const deriveOutput = (xpub: string | undefined, kind: AccountKind, branch: 0 | 1, index: number) =>
+	deriveOutputOn(GRS, xpub!, kind, branch, index);
+const derivePrivateKey = (seed: Uint8Array, kind: AccountKind, branch: 0 | 1, index: number) =>
+	derivePrivateKeyOn(GRS, seed, kind, branch, index);
+const parseTx = (raw: Uint8Array) => parseTxOn(GRS, raw);
+const txid = (tx: Tx) => txidOn(GRS, tx);
+const sighashLegacy = (tx: Tx, i: number, code: Uint8Array) => sighashLegacyOn(GRS, tx, i, code);
+const sighashWitnessV0 = (tx: Tx, i: number, code: Uint8Array, value: bigint) => sighashWitnessV0On(GRS, tx, i, code, value);
+const signInput = (tx: Tx, i: number, kind: AccountKind, key: Uint8Array, prevouts: Prevout[]) =>
+	signInputOn(GRS, tx, i, kind, key, prevouts);
+const verifyInput = (tx: Tx, i: number, prevouts: Prevout[]) => verifyInputOn(GRS, tx, i, prevouts);
 
 initEccLib(ecc);
 const pkHash = (pub: Uint8Array): Uint8Array => ripemd160(sha256(pub));

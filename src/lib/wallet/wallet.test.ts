@@ -1,3 +1,4 @@
+import { CHAINS } from '../chains.js';
 import 'fake-indexeddb/auto';
 import BIP32Factory from 'bip32';
 import { initEccLib, networks, payments } from 'groestlcoinjs-lib';
@@ -5,13 +6,21 @@ import * as ecc from 'tiny-secp256k1';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BackendError, DEFAULT_SERVER } from '../backend/types.js';
 import { settings } from '../settings.svelte.js';
-import { decodeAddress, encodeAddress } from '../grs/address.js';
-import { deriveOutput, mnemonicToSeed } from '../grs/keys.js';
-import { parseTx, txid } from '../grs/tx.js';
+import { decodeAddress as decodeAddressOn, encodeAddress as encodeAddressOn } from '../grs/address.js';
+import { deriveOutput as deriveOutputOn, mnemonicToSeed } from '../grs/keys.js';
+import { parseTx as parseTxOn, txid as txidOn } from '../grs/tx.js';
 import { storage, StorageError } from '../storage.js';
 import { FakeChain, ownScript, TEST_MNEMONIC, TEST_XPUBS } from './fake-chain.test-util.js';
 import { snapshotFromJson } from './discover.js';
 import { createWallet } from './wallet.svelte.js';
+
+const GRS = CHAINS.grs;
+const encodeAddress = (script: Uint8Array) => encodeAddressOn(GRS, script);
+const decodeAddress = (input: string) => decodeAddressOn(GRS, input);
+const deriveOutput = (xpub: string | undefined, kind: Parameters<typeof deriveOutputOn>[2], branch: 0 | 1, index: number) =>
+	deriveOutputOn(GRS, xpub!, kind, branch, index);
+const parseTx = (raw: Uint8Array) => parseTxOn(GRS, raw);
+const txid = (tx: ReturnType<typeof parseTx>) => txidOn(GRS, tx);
 
 // The real scrypt takes about a second per call; wallet.secrets.test.ts covers it once.
 vi.mock('../vault.js', async (orig) => {
@@ -54,6 +63,7 @@ beforeEach(() => {
 	chain.fund(ownScript('p2wpkh', 0, 0), 100_000n, 100);
 });
 afterEach(async () => {
+	settings.coin = 'grs';
 	vi.unstubAllGlobals();
 	await storage.clear();
 });
@@ -210,7 +220,8 @@ describe('reconnect', () => {
 		const urls: string[] = [];
 		const closes: string[] = [];
 		const w = createWallet({
-			createBackend: (url) => {
+			createBackend: (_chain, servers) => {
+				const url = servers[0];
 				urls.push(url);
 				const c = new FakeChain();
 				c.fund(ownScript('p2wpkh', 0, 0), 100_000n, 100);

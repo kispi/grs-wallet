@@ -6,7 +6,7 @@ Email **admin@gravex.app**. Please do not open a public issue for a vulnerabilit
 
 ## What this wallet is, and what it cannot promise
 
-GRS Wallet is a non-custodial web wallet. Your recovery words are created and used in your browser; the vault stored on your device is encrypted with a key derived from your password (scrypt, AES-256-GCM). Nothing is sent to us: there is no server component, the browser talks to an Electrum server over WebSocket (see "The default server is a relay" below), and the app ships no analytics, no third-party scripts and no external fonts.
+GRS Wallet is a non-custodial web wallet for GRS, BTC, LTC and DOGE. Your recovery words are created and used in your browser; the vault stored on your device is encrypted with a key derived from your password (scrypt, AES-256-GCM). Nothing is sent to us: there is no server component, the browser talks to Electrum servers over WebSocket (see "Default servers" below), and the app ships no analytics, no third-party scripts and no external fonts.
 
 **A web app cannot prove that it has no backdoor.** The code you run is downloaded from a server every time you open the site (or whenever the installed copy updates). A server that is compromised, or that is told to, can send different code to one visitor and the real code to everybody else. A hash comparison only vouches for the files that one check received at that moment; it says nothing about what a different visitor, or you a minute later, received. Everything below makes tampering easier to notice and gives you ways to not depend on the server, but none of it is a guarantee.
 
@@ -17,13 +17,28 @@ GRS Wallet is a non-custodial web wallet. Your recovery words are created and us
 | A bug in this code | Tests, a small dependency set, public source. Review is welcome. |
 | A compromised or malicious web host serving different code | Not prevented. Detectable only if someone checks the files they were served (see below). Use the single-file build to avoid depending on it. |
 | Browser extensions, malware or a keylogger on your device | Not covered. Anything that can read the page can read your recovery words and password. |
-| A malicious Electrum server (or the relay in front of it) | It can see your addresses and balance and can withhold or lie about history. It cannot spend your coins; transactions are signed locally. |
+| A malicious Electrum server (or the relay in front of it) | It can see your addresses and balance and can withhold or lie about history. It can push the default fee up only to the coin's ceiling (GRS 20, BTC 200, LTC 50, DOGE 5,000 per vbyte); the fee is shown before you confirm. It cannot spend your coins; transactions are signed locally. |
 | A stolen or lost device | The vault is encrypted, so a strong password matters. Your recovery words restore the wallet elsewhere. |
 | Phishing sites with a look-alike address | Check the address bar. A bookmark of the real site helps. |
 
-### The default server is a relay
+### Default servers
 
-The built-in server (`wss://electrum-grs.gravex.app`) is a WebSocket relay run by the operator of this site. It exists because the public Groestlcoin Electrum servers cannot be used from a browser as they are: one has a self-signed certificate (browsers refuse it for `wss://`), the other had fallen behind the chain. The relay ends TLS with a normal certificate and forwards your Electrum requests to Groestlcoin's public Electrum servers (`electrum2.groestlcoin.org`, falling back to `electrum1.groestlcoin.org`). It does not store request contents, but like the upstream server it can see which addresses and transactions your wallet asks about, and your IP address, and it could lie or withhold data just as any Electrum server can. It cannot sign or spend: keys never leave your browser. If you do not want to rely on it, set another `wss://` Electrum server in the settings; the choice is kept on your device.
+Each coin has its own connection, opened the first time you select the coin. Whoever runs the server you are connected to can see which addresses and transactions your wallet asks about for that coin, and your IP address, and it could lie or withhold data. It cannot sign or spend: keys never leave your browser.
+
+| Coin | Built-in servers, in the order they are tried | Operator |
+| --- | --- | --- |
+| GRS | `wss://electrum-grs.gravex.app` | relay run by the operator of this site |
+| BTC | `wss://electrum1.cipig.net:30000`, `wss://electrum2.cipig.net:30000`, `wss://fulcrum.grey.pw:50004` | third parties (cipig.net, grey.pw) |
+| LTC | `wss://electrum1.cipig.net:30063`, `wss://electrum2.cipig.net:30063` | third party (cipig.net) |
+| DOGE | `wss://electrum1.cipig.net:30060`, `wss://electrum2.cipig.net:30060` | third party (cipig.net) |
+
+- We do not run or vouch for the third-party servers and do not know what they log. An operator that serves several of your coins can tie them together by your IP address.
+- When a server cannot be reached (or drops the connection right away), the next one in the list is tried, so over time more than one operator may see the same addresses.
+- To avoid this, set your own `wss://` Electrum server for a coin in the settings. Only that server is then used for the coin, and the choice is kept on your device.
+
+The GRS relay exists because the public Groestlcoin Electrum servers cannot be used from a browser as they are: one has a self-signed certificate (browsers refuse it for `wss://`), the other had fallen behind the chain. The relay ends TLS with a normal certificate and forwards your Electrum requests to Groestlcoin's public Electrum servers (`electrum2.groestlcoin.org`, falling back to `electrum1.groestlcoin.org`). It does not store request contents, but like the upstream server it can see what your wallet asks about.
+
+The "view in explorer" links open a third-party website (blockbook.groestlcoin.org, mempool.space, litecoinspace.org, dogechain.info) only when you press them; the app itself fetches nothing from them.
 
 For large amounts use a hardware wallet or an offline wallet. Treat this wallet like cash in your pocket.
 
@@ -64,7 +79,7 @@ The hash in `SHA256SUMS` is only as good as the place you got it from, so also r
 Caveats, stated plainly:
 
 - It is opened from a `file://` address. Chromium-based browsers treat it as a secure context, so WebCrypto works, and IndexedDB and WebSocket worked in our test with Chrome. Other browsers may behave differently: Safari and Firefox may restrict storage or WebCrypto for `file://` pages (we did not test them), and a browser may keep wallet data per file path, so moving or renaming the file can look like a new, empty wallet. Back up your recovery words and test with a small amount first. If storage is blocked, the wallet cannot save itself on that browser.
-- It routes by `#`, has no service worker (no offline install, no update banner) and no manifest. Web payment links (`https://…/pay#groestlcoin:…`) do not apply to a file; the form `index.html#/pay#groestlcoin:…` is accepted and only pre-fills the send sheet.
+- It routes by `#`, has no service worker (no offline install, no update banner) and no manifest. Web payment links (`https://…/pay#groestlcoin:…`, or `bitcoin:`, `litecoin:`, `dogecoin:`) do not apply to a file; the form `index.html#/pay#groestlcoin:…` is accepted and only pre-fills the send sheet.
 - Updating means downloading and checking the new file yourself.
 - Hosting it on a web server is possible but then you are back to trusting that server.
 

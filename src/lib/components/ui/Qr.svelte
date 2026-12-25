@@ -1,16 +1,17 @@
 <script lang="ts">
 	import { qrSvg } from './qrSvg.js';
+	import type { ChainId } from '#lib/chains.js';
 
 	interface Props {
 		text: string;
 		label: string;
-		/** Puts the Groestlcoin mark in the middle (and raises error correction to match). */
-		mark?: boolean;
+		/** Puts this coin's mark in the middle (and raises error correction to match). */
+		mark?: ChainId;
 	}
 
-	let { text, label, mark = false }: Props = $props();
+	let { text, label, mark }: Props = $props();
 
-	// The markup comes from our own encoder and holds only numbers, so rendering it as HTML is safe.
+	// The markup comes from our own encoder and constant mark shapes, so rendering it as HTML is safe.
 	const svg = $derived(qrSvg(text, { mark }));
 </script>
 

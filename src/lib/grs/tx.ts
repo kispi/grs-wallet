@@ -1,4 +1,4 @@
-import { sha256 } from './hash.js';
+import type { Chain } from '../chains.js';
 
 export interface TxIn {
 	/** Previous txid in display (byte-reversed) hex. */
@@ -113,15 +113,23 @@ const hexToBytes = (h: string): Uint8Array => {
 };
 const bytesToHex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 
-export function parseTx(raw: Uint8Array): Tx {
+const SEGWIT_FLAG = 0x01;
+/** Litecoin's MimbleWimble extension block data, which follows the witnesses. */
+const MWEB_FLAG = 0x08;
+
+export function parseTx(chain: Chain, raw: Uint8Array): Tx {
 	const r = new Reader(raw);
 	const version = r.i32();
 	let segwit = false;
+	let mweb = false;
 	if (raw[r.pos] === 0x00) {
-		// Marker byte: a real transaction never has zero inputs, so this is the segwit marker.
+		// Marker byte: a transaction with canonical inputs never has a zero count, so this announces extra data.
 		r.u8();
-		if (r.u8() !== 0x01) throw new TxError('bad segwit flag');
-		segwit = true;
+		const flags = r.u8();
+		const allowed = chain.mweb ? SEGWIT_FLAG | MWEB_FLAG : chain.hrp === null ? 0 : SEGWIT_FLAG;
+		if (flags === 0 || (flags & ~allowed) !== 0) throw new TxError('bad segwit flag');
+		segwit = (flags & SEGWIT_FLAG) !== 0;
+		mweb = (flags & MWEB_FLAG) !== 0;
 	}
 	const ins: TxIn[] = [];
 	const nIn = r.count();
@@ -147,6 +155,12 @@ export function parseTx(raw: Uint8Array): Tx {
 			if (n > 0) any = true;
 		}
 		if (!any) throw new TxError('superfluous witness flag');
+	}
+	// The MWEB data is opaque here: it is not part of the txid and this wallet never creates any. It is whatever lies
+	// between the witnesses and the locktime, which is the last four bytes.
+	if (mweb) {
+		if (r.remaining <= 4) throw new TxError('truncated');
+		r.bytes(r.remaining - 4);
 	}
 	const locktime = r.u32();
 	if (r.remaining !== 0) throw new TxError('trailing bytes');
@@ -215,9 +229,9 @@ export function serializeTx(tx: Tx, withWitness = true): Uint8Array {
 	return w.done();
 }
 
-/** SHA-256 (single round, as on Groestlcoin) of the non-witness serialization, byte-reversed hex. */
-export function txid(tx: Tx): string {
-	return bytesToHex(sha256(serializeTx(tx, false)).reverse());
+/** `chain.txHash` of the serialization without witness (or MWEB) data, byte-reversed hex. */
+export function txid(chain: Chain, tx: Tx): string {
+	return bytesToHex(chain.txHash(serializeTx(tx, false)).reverse());
 }
 
 /** ceil(weight / 4), weight = 3 * base size + total size. */

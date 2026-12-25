@@ -1,4 +1,5 @@
-import { blockHash, sha256 } from '../grs/hash.js';
+import type { Chain } from '../chains.js';
+import { sha256 } from '../grs/hash.js';
 import { parseTx, txid as txidOf } from '../grs/tx.js';
 import { BackendError, type ChainBackend, type ConnectionStatus } from './types.js';
 
@@ -11,7 +12,6 @@ const BACKOFF_MAX_MS = 30_000;
 const HEADER_TIME_OFFSET = 68;
 const HEADER_LENGTH = 80;
 const STABLE_AFTER_MS = 30_000;
-const MAX_RELAY_FEE_SAT_VB = 1_000;
 const MAX_DETAIL_LENGTH = 200;
 /** Largest frame (in characters) that is parsed at all; a hostile server must not be able to stall the device. */
 export const MAX_FRAME_CHARS = 4_000_000;
@@ -47,6 +47,9 @@ function scriptHash(script: Uint8Array): string {
 	return toHex(sha256(script).reverse());
 }
 
+/** A coin/kB amount from a server in sat/vB, rounded up (via whole sat/kB, to kill float noise). */
+const satPerVbyte = (coinPerKb: number): number => Math.ceil(Math.round(coinPerKb * 1e8) / 1000);
+
 /** Server-supplied text is untrusted: keep only its message, without control characters, bounded. */
 function safeDetail(e: unknown): string {
 	const raw = isObj(e) ? e.message : e;
@@ -66,10 +69,18 @@ function asArray(v: unknown): unknown[] {
 	return v;
 }
 
+/**
+ * `servers` is one address or an ordered list. With a list, a connection that fails (or drops before it was ever
+ * stable) moves on to the next address, and `onServerChange` fires.
+ */
 export function createElectrumBackend(
-	url: string,
+	chain: Chain,
+	servers: string | readonly string[],
 	WebSocketCtor: typeof WebSocket = WebSocket
 ): ChainBackend {
+	const urls = typeof servers === 'string' ? [servers] : [...servers];
+	let current = 0;
+	const serverCbs: (() => void)[] = [];
 	let sock: WebSocket | null = null;
 	let ready = false;
 	let closedByUser = false;
@@ -101,6 +112,19 @@ export function createElectrumBackend(
 		for (const cb of [...blockCbs]) {
 			try {
 				cb(height);
+			} catch {
+				// a faulty listener must not tear down the connection
+			}
+		}
+	}
+
+	/** Picks the next server for the next attempt. Called before pending requests fail, so listeners act first. */
+	function rotate() {
+		if (closedByUser || urls.length < 2) return;
+		current = (current + 1) % urls.length;
+		for (const cb of [...serverCbs]) {
+			try {
+				cb();
 			} catch {
 				// a faulty listener must not tear down the connection
 			}
@@ -206,6 +230,7 @@ export function createElectrumBackend(
 
 	function handleClose(s: WebSocket) {
 		if (s !== sock) return;
+		const failed = !ready || stableTimer !== null;
 		sock = null;
 		ready = false;
 		if (attemptTimer) clearTimeout(attemptTimer);
@@ -214,6 +239,7 @@ export function createElectrumBackend(
 		pingTimer = null;
 		if (stableTimer) clearTimeout(stableTimer);
 		stableTimer = null;
+		if (failed) rotate();
 		failAll(() => new BackendError('backend.offline'));
 		setStatus('offline');
 		for (const w of waiters.splice(0)) w.reject(new BackendError('backend.offline'));
@@ -246,9 +272,10 @@ export function createElectrumBackend(
 		setStatus('connecting');
 		let s: WebSocket;
 		try {
-			s = new WebSocketCtor(url);
+			s = new WebSocketCtor(urls[current]);
 		} catch {
 			// A constructor failure counts as an immediate close, so the backoff applies.
+			rotate();
 			setStatus('offline');
 			for (const w of waiters.splice(0)) w.reject(new BackendError('backend.offline'));
 			scheduleReconnect();
@@ -271,6 +298,13 @@ export function createElectrumBackend(
 			if (!isObj(r) || !isTxid(r.tx_hash) || !isHeight(r.height)) throw bad('get_history');
 			return { txid: r.tx_hash.toLowerCase(), height: r.height };
 		});
+	}
+
+	/** The first 80 bytes of the header at `height`; merged-mining data may follow them where the chain has it. */
+	async function header(height: number): Promise<Uint8Array> {
+		const raw = fromHex(await request('blockchain.block.header', [height]));
+		if (chain.auxpowHeaders ? raw.length < HEADER_LENGTH : raw.length !== HEADER_LENGTH) throw bad('header length');
+		return raw.subarray(0, HEADER_LENGTH);
 	}
 
 	return {
@@ -308,8 +342,10 @@ export function createElectrumBackend(
 					!Number.isSafeInteger(r.tx_pos) ||
 					(r.tx_pos as number) < 0 ||
 					!isHeight(r.height) ||
-					!Number.isSafeInteger(r.value) ||
-					(r.value as number) < 0
+					// Dogecoin amounts can pass 2^53; the value used is the one from the hash-checked transaction anyway.
+					!Number.isInteger(r.value) ||
+					(r.value as number) < 0 ||
+					(r.value as number) > Number(chain.maxAmount)
 				) {
 					throw bad('listunspent');
 				}
@@ -326,7 +362,7 @@ export function createElectrumBackend(
 			const raw = fromHex(await request('blockchain.transaction.get', [id, false]));
 			let got: string;
 			try {
-				got = txidOf(parseTx(raw));
+				got = txidOf(chain, parseTx(chain, raw));
 			} catch {
 				throw bad('unparsable transaction');
 			}
@@ -335,24 +371,18 @@ export function createElectrumBackend(
 		},
 
 		async getBlockTime(height) {
-			const header = fromHex(await request('blockchain.block.header', [height]));
-			if (header.length !== HEADER_LENGTH) throw bad('header length');
-			return new DataView(header.buffer, header.byteOffset, header.length).getUint32(
-				HEADER_TIME_OFFSET,
-				true
-			);
+			const h = await header(height);
+			return new DataView(h.buffer, h.byteOffset, h.length).getUint32(HEADER_TIME_OFFSET, true);
 		},
 
 		async getBlockHash(height) {
-			const header = fromHex(await request('blockchain.block.header', [height]));
-			if (header.length !== HEADER_LENGTH) throw bad('header length');
-			return blockHash(header);
+			return chain.headerHash(await header(height));
 		},
 
 		async broadcast(raw) {
 			let local: string;
 			try {
-				local = txidOf(parseTx(raw));
+				local = txidOf(chain, parseTx(chain, raw));
 			} catch {
 				throw bad('unparsable transaction');
 			}
@@ -364,11 +394,24 @@ export function createElectrumBackend(
 		async relayFeeRate() {
 			const fee = await request('blockchain.relayfee', []);
 			if (typeof fee !== 'number' || !Number.isFinite(fee) || fee < 0) throw bad('relayfee');
-			// GRS/kB -> sat/kB (rounded to kill float noise) -> sat/vB, rounded up.
-			const rate = Math.max(1, Math.ceil(Math.round(fee * 1e8) / 1000));
+			const rate = Math.max(1, satPerVbyte(fee));
 			// The result is a fee floor, so a hostile server must not be able to inflate it.
-			if (rate > MAX_RELAY_FEE_SAT_VB) throw bad('relayfee too high');
+			if (rate > chain.fee.max) throw bad('relayfee too high');
 			return rate;
+		},
+
+		async estimateFeeRate() {
+			const target = chain.fee.estimateTarget;
+			if (target === null) return null;
+			let fee: unknown;
+			try {
+				fee = await request('blockchain.estimatefee', [target]);
+			} catch {
+				return null; // an error means unknown, like the -1 a server answers when it cannot tell
+			}
+			if (typeof fee !== 'number' || !Number.isFinite(fee) || fee <= 0) return null;
+			const rate = satPerVbyte(fee);
+			return Number.isFinite(rate) && rate > 0 ? rate : null;
 		},
 
 		onNewBlock(cb) {
@@ -377,6 +420,10 @@ export function createElectrumBackend(
 
 		onStatus(cb) {
 			statusCbs.push(cb);
+		},
+
+		onServerChange(cb) {
+			serverCbs.push(cb);
 		}
 	};
 }

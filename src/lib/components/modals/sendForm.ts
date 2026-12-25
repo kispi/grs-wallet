@@ -1,23 +1,24 @@
 import { formatAmount, parseAmount } from '#lib/grs/amount.js';
 import { parsePaymentText } from '#lib/grs/uri.js';
 import type { ConnectionStatus } from '#lib/backend/types.js';
-import { MAX_DEFAULT_FEE_RATE, MAX_FEE_RATE, MIN_FEE_RATE } from '#lib/wallet/send.js';
+import type { Chain } from '#lib/chains.js';
 
 export type SendStep = 'recipient' | 'amount' | 'confirm';
 
 const MAX_DECIMALS = 8;
-/** 105,000,000 GRS is the supply cap, so nine whole digits are always enough. */
-const MAX_WHOLE_DIGITS = 9;
+
+/** Whole digits of the largest amount the coin allows: more can never parse. */
+const maxWholeDigits = (chain: Chain): number => (chain.maxAmount / 100_000_000n).toString().length;
 
 /** One press on the amount keypad: a digit, `.`, or `back`. Returns the new text; unknown keys change nothing. */
-export function keypadPress(value: string, key: string): string {
+export function keypadPress(chain: Chain, value: string, key: string): string {
 	if (key === 'back') return value.slice(0, -1);
 	if (key === '.') return value.includes('.') ? value : `${value || '0'}.`;
 	if (!/^\d$/.test(key)) return value;
 	const dot = value.indexOf('.');
 	if (dot >= 0) return value.length - dot - 1 >= MAX_DECIMALS ? value : value + key;
 	if (value === '0') return key; // no "00" or "05"
-	return value.length >= MAX_WHOLE_DIGITS ? value : value + key;
+	return value.length >= maxWholeDigits(chain) ? value : value + key;
 }
 
 /** Maps a physical key press to a keypad key, or null when it is not an amount key (or is part of a shortcut). */
@@ -30,6 +31,7 @@ export function keyFromEvent(e: { key: string; ctrlKey?: boolean; metaKey?: bool
 }
 
 export interface SendFormInput {
+	chain: Chain;
 	addressText: string;
 	amountText: string;
 	isMax: boolean;
@@ -39,7 +41,7 @@ export interface SendFormInput {
 export interface SendFormResult {
 	destination?: string;
 	amount?: bigint | 'max';
-	/** Left undefined when the field is empty, so the wallet asks the server for its relay rate. */
+	/** Left undefined when the field is empty, so the wallet picks the rate from what the server says. */
 	feeRate?: number;
 	/** Error codes (`i18n.error` translates them). */
 	errors: { address?: string; amount?: string; feeRate?: string };
@@ -47,9 +49,10 @@ export interface SendFormResult {
 
 export function validateSendForm(input: SendFormInput): SendFormResult {
 	const result: SendFormResult = { errors: {} };
+	const { chain } = input;
 
 	try {
-		result.destination = parsePaymentText(input.addressText).address;
+		result.destination = parsePaymentText(chain, input.addressText).address;
 	} catch (e) {
 		const code = (e as { code?: unknown }).code;
 		result.errors.address = typeof code === 'string' && code.startsWith('address.') ? code : 'address.invalid';
@@ -58,7 +61,7 @@ export function validateSendForm(input: SendFormInput): SendFormResult {
 	if (input.isMax) {
 		result.amount = 'max';
 	} else {
-		const sats = parseAmount(input.amountText);
+		const sats = parseAmount(chain, input.amountText);
 		if (sats === null) result.errors.amount = 'send.amount';
 		else result.amount = sats;
 	}
@@ -66,7 +69,7 @@ export function validateSendForm(input: SendFormInput): SendFormResult {
 	const fee = input.feeRateText.trim();
 	if (fee !== '') {
 		const n = /^\d+$/.test(fee) ? Number(fee) : NaN;
-		if (Number.isInteger(n) && n >= MIN_FEE_RATE && n <= MAX_FEE_RATE) result.feeRate = n;
+		if (Number.isInteger(n) && n >= chain.fee.min && n <= chain.fee.max) result.feeRate = n;
 		else result.errors.feeRate = 'send.feeRate';
 	}
 	return result;
@@ -76,12 +79,12 @@ export type FeeWarning = 'send.warn.feeShare' | 'send.warn.feeRate';
 
 /**
  * Reasons to look twice at the fee on the confirm step. `feeRate` is the rate the person typed (undefined = the
- * server's default, which the wallet already caps at MAX_DEFAULT_FEE_RATE).
+ * default, which the wallet already caps at the chain's default ceiling).
  */
-export function feeWarnings(args: { amount: bigint; fee: bigint; feeRate: number | undefined }): FeeWarning[] {
+export function feeWarnings(args: { chain: Chain; amount: bigint; fee: bigint; feeRate: number | undefined }): FeeWarning[] {
 	const out: FeeWarning[] = [];
 	if (args.fee * 10n > args.amount) out.push('send.warn.feeShare');
-	if (args.feeRate !== undefined && args.feeRate > MAX_DEFAULT_FEE_RATE) out.push('send.warn.feeRate');
+	if (args.feeRate !== undefined && args.feeRate > args.chain.fee.defaultCeiling) out.push('send.warn.feeRate');
 	return out;
 }
 

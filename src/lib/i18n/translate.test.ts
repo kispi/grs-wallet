@@ -10,7 +10,7 @@ describe('translate', () => {
 	test('substitutes {name} params, every occurrence, numbers included', () => {
 		expect(translate('en', 'send.available', { amount: '1.5' })).toContain('1.5');
 		expect(translate('en', 'send.available', { amount: 3 })).toContain('3');
-		expect(translate('en', 'send.available', { amount: '1.5' })).not.toContain('{');
+		expect(translate('en', 'send.available', { amount: '1.5', coin: 'GRS' })).not.toContain('{');
 	});
 
 	test('leaves an unknown placeholder untouched and ignores extra params', () => {

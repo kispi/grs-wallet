@@ -10,7 +10,10 @@
 	import ModalReceive from '#lib/components/modals/ModalReceive.svelte';
 	import ModalTxDetail from '#lib/components/modals/ModalTxDetail.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import CoinMark from '#lib/components/ui/CoinMark.svelte';
+	import CoinTabs from '#lib/components/ui/CoinTabs.svelte';
 	import GrsMark from '#lib/components/ui/GrsMark.svelte';
+	import { withPasswordRetry } from '#lib/passwordRetry.js';
 
 	interface Props {
 		/** Opens the send sheet; Task 14 supplies it. */
@@ -22,6 +25,8 @@
 	const noop = () => {};
 	let { onsend = noop, onsettings = noop }: Props = $props();
 
+	const coin = $derived(wallet.chain.id);
+	const ticker = $derived(wallet.chain.ticker);
 	const snapshot = $derived(wallet.snapshot);
 	const balance = $derived(snapshot?.confirmed ?? 0n);
 	const balanceText = $derived(i18n.amount(balance));
@@ -29,22 +34,25 @@
 	// The balance counts to its new value (visual only; the real number sits in a screen-reader node next to it).
 	const COUNT_MS = 700;
 	const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-	let shown = $state(untrack(() => balance));
-	const shownText = $derived(i18n.amount(shown));
+	// The counted number is kept with its coin: switching coins shows the other balance at once, never a count from
+	// one coin's number to another's.
+	let counted = $state(untrack(() => ({ coin: wallet.chain.id, value: balance })));
+	const shownText = $derived(i18n.amount(counted.coin === coin ? counted.value : balance));
 	let frame = 0;
 	$effect(() => {
 		const target = balance;
+		const id = coin;
 		untrack(() => {
 			cancelAnimationFrame(frame);
-			const from = shown;
-			if (from === target || reducedMotion()) {
-				shown = target;
+			const from = counted.value;
+			if (counted.coin !== id || from === target || reducedMotion()) {
+				counted = { coin: id, value: target };
 				return;
 			}
 			const startedAt = performance.now();
 			const step = (now: number) => {
 				const t = (now - startedAt) / COUNT_MS;
-				shown = countUpValue(from, target, t);
+				counted = { coin: id, value: countUpValue(from, target, t) };
 				if (t < 1) frame = requestAnimationFrame(step);
 			};
 			frame = requestAnimationFrame(step);
@@ -54,10 +62,20 @@
 
 	// New incoming transactions after the session's first sync: one combined celebration, however many arrive.
 	let seen: SeenTxids = null;
+	let seenCoin = untrack(() => wallet.chain.id);
 	let celebration = $state(0);
 	let arrivedIds = $state.raw<ReadonlySet<string>>(new Set());
 	let arrivedTimer: ReturnType<typeof setTimeout> | undefined;
 	$effect(() => {
+		// Another coin's history is not news: it becomes the new baseline.
+		if (seenCoin !== coin) {
+			seenCoin = coin;
+			seen = null;
+			untrack(() => {
+				celebration = 0;
+				arrivedIds = new Set();
+			});
+		}
 		const result = detectIncoming(seen, { synced: wallet.synced, history: wallet.snapshot?.history ?? null });
 		seen = result.next;
 		if (result.arrived.length === 0) return;
@@ -66,7 +84,7 @@
 			arrivedIds = new Set(result.arrived.map((h) => h.txid));
 			clearTimeout(arrivedTimer);
 			arrivedTimer = setTimeout(() => (arrivedIds = new Set()), 2200);
-			toast.success(`${i18n.t('home.received')} +${i18n.amount(arrivedTotal(result.arrived))} GRS`);
+			toast.success(`${i18n.t('home.received')} +${i18n.amount(arrivedTotal(result.arrived))} ${ticker}`);
 			try {
 				navigator.vibrate?.([10, 40, 10]);
 			} catch {
@@ -87,6 +105,23 @@
 		if (document.visibilityState === 'visible') void wallet.refresh().catch(() => {});
 	}
 
+	let turningOn = $state(false);
+	async function turnOn() {
+		turningOn = true;
+		try {
+			await withPasswordRetry(
+				(message) => modal.password({ message }),
+				(password) => wallet.enableCoins(password),
+				i18n.t('coin.password'),
+				(e) => i18n.error(e)
+			);
+		} catch (e) {
+			toast.error(i18n.error(e));
+		} finally {
+			turningOn = false;
+		}
+	}
+
 	const receive = () => void modal.show(ModalReceive);
 	const detail = (item: HistoryItem) => void modal.show(ModalTxDetail, { item });
 </script>
@@ -98,6 +133,7 @@
 	<header class="flex h-16 shrink-0 items-center gap-3">
 		<GrsMark class="size-9 shrink-0" />
 		<p class="flex min-w-0 items-center gap-2 text-sm text-muted" role="status">
+			{#if wallet.enabled}
 			<span
 				class="size-2 shrink-0 rounded-full {wallet.connection === 'connecting'
 					? 'animate-dot-pulse bg-warning'
@@ -118,6 +154,7 @@
 			{#if wallet.connection === 'connected' && wallet.syncError}
 				<button type="button" class="inline-flex min-h-11 items-center rounded-lg px-3 font-semibold text-accent" onclick={() => void wallet.refresh().catch(() => {})}>{i18n.t('common.retry')}</button>
 			{/if}
+			{/if}
 		</p>
 		<button
 			type="button"
@@ -132,6 +169,17 @@
 		</button>
 	</header>
 
+	<CoinTabs class="mb-3" value={coin} onselect={(id) => wallet.selectChain(id)} />
+
+	{#if !wallet.enabled}
+		<main class="flex min-h-0 flex-1 flex-col overflow-y-auto pb-6">
+			<div class="flex flex-col items-center gap-5 rounded-2xl bg-card px-6 py-10 text-center shadow-card" data-testid="coin-off">
+				<CoinMark coin={coin} class="size-16" />
+				<p class="text-lg font-semibold">{i18n.t('coin.off', { coin: ticker })}</p>
+				<Button loading={turningOn} onclick={turnOn}>{i18n.t('coin.turnOn', { coin: ticker })}</Button>
+			</div>
+		</main>
+	{:else}
 	<!-- The balance card. -->
 	<section class="hero flex shrink-0 flex-col gap-1 rounded-3xl px-6 pt-5 pb-6 shadow-raised" aria-label={i18n.t('home.balance')}>
 		{#key celebration}
@@ -141,7 +189,7 @@
 		{/key}
 		<div class="relative z-[2] flex items-center justify-between gap-3">
 			<p class="text-sm font-medium text-(--hero-fg-soft)">{i18n.t('home.balance')}</p>
-			<span class="rounded-lg bg-white/18 px-3 py-0.5 text-xs font-bold tracking-wider">GRS</span>
+			<span class="rounded-lg bg-white/18 px-3 py-0.5 text-xs font-bold tracking-wider">{ticker}</span>
 		</div>
 		<div class="fit-box relative z-[2] mt-2">
 			{#if loadingBalance}
@@ -152,7 +200,7 @@
 		</div>
 		{#if pending > 0n}
 			<p class="num relative z-[2] mt-3 inline-flex items-center gap-2 self-start rounded-lg bg-white/16 py-1 pr-3 pl-2.5 text-sm font-medium">
-				<span class="size-1.5 animate-dot-pulse rounded-full bg-current" aria-hidden="true"></span>{i18n.t('home.receiving')} {'+' + i18n.amount(pending)} GRS
+				<span class="size-1.5 animate-dot-pulse rounded-full bg-current" aria-hidden="true"></span>{i18n.t('home.receiving')} {'+' + i18n.amount(pending)} {ticker}
 			</p>
 		{/if}
 	</section>
@@ -223,9 +271,10 @@
 									<span class="num text-sm leading-tight text-muted">{i18n.dateTime(view.status.time)}</span>
 								{/if}
 							</span>
-							<span class="num shrink-0 text-right text-base font-semibold whitespace-nowrap {view.direction === 'in' ? 'text-success' : ''}">
+							<!-- On a narrow screen the ticker goes under the amount, which leaves the date its width. -->
+							<span class="num shrink-0 text-right text-base font-semibold whitespace-nowrap max-[400px]:flex max-[400px]:flex-col max-[400px]:items-end {view.direction === 'in' ? 'text-success' : ''}">
 								{view.sign}{i18n.amount(item.delta)}
-								<span class="text-xs font-semibold text-muted">GRS</span>
+								<span class="text-xs font-semibold text-muted">{ticker}</span>
 							</span>
 						</button>
 					</li>
@@ -244,4 +293,5 @@
 			{i18n.t('home.send')}
 		</Button>
 	</footer>
+	{/if}
 </div>

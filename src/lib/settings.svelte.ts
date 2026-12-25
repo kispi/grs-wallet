@@ -1,4 +1,5 @@
 import { DEFAULT_SERVER, LEGACY_DEFAULT_SERVERS } from './backend/types.js';
+import { CHAIN_IDS, isChainId, type Chain, type ChainId } from './chains.js';
 import { validateServerUrl } from './serverUrl.js';
 
 export type Locale = 'ko' | 'en';
@@ -27,7 +28,11 @@ function read(): Record<string, unknown> {
 
 class Settings {
 	#locale = $state<Locale>('ko');
+	/** The GRS server. It keeps its own field and storage key from before there were other coins. */
 	#serverUrl = $state(DEFAULT_SERVER);
+	/** Servers the person chose for the other coins; a coin without one uses the built-in list. */
+	#servers = $state.raw<Partial<Record<ChainId, string>>>({});
+	#coin = $state<ChainId>('grs');
 
 	/** Reads stored values; call once from init, never at import time. */
 	load(): void {
@@ -39,6 +44,15 @@ class Settings {
 		}
 		const stored = typeof s.serverUrl === 'string' ? validateServerUrl(s.serverUrl) : null;
 		if (stored) this.#serverUrl = LEGACY_DEFAULT_SERVERS.includes(stored) ? DEFAULT_SERVER : stored;
+		const servers: Partial<Record<ChainId, string>> = {};
+		const map = (s.servers && typeof s.servers === 'object' ? s.servers : {}) as Record<string, unknown>;
+		for (const id of CHAIN_IDS) {
+			const value = map[id];
+			const url = id !== 'grs' && typeof value === 'string' ? validateServerUrl(value) : null;
+			if (url) servers[id] = url;
+		}
+		this.#servers = servers;
+		this.#coin = isChainId(s.coin) ? s.coin : 'grs';
 	}
 
 	get locale(): Locale {
@@ -49,6 +63,16 @@ class Settings {
 		this.#save();
 	}
 
+	/** The selected coin. */
+	get coin(): ChainId {
+		return this.#coin;
+	}
+	set coin(v: ChainId) {
+		this.#coin = v;
+		this.#save();
+	}
+
+	/** The GRS server in use. */
 	get serverUrl(): string {
 		return this.#serverUrl;
 	}
@@ -59,11 +83,42 @@ class Settings {
 		this.#save();
 	}
 
+	/** The server the person chose for a coin, or null while the built-in list is in use. */
+	customServer(id: ChainId): string | null {
+		if (id === 'grs') return this.#serverUrl === DEFAULT_SERVER ? null : this.#serverUrl;
+		return this.#servers[id] ?? null;
+	}
+
+	/** The servers to connect to: only the chosen one, or the built-in list in the order it is tried. */
+	serversFor(chain: Chain): readonly string[] {
+		const custom = this.customServer(chain.id);
+		return custom ? [custom] : chain.servers;
+	}
+
+	/** Chooses a coin's server; null goes back to the built-in list. */
+	setServer(id: ChainId, value: string | null): void {
+		if (id === 'grs') {
+			this.serverUrl = value ?? DEFAULT_SERVER;
+			return;
+		}
+		const next = { ...this.#servers };
+		if (value === null) delete next[id];
+		else {
+			const url = validateServerUrl(value);
+			if (!url) throw new SettingsError();
+			next[id] = url;
+		}
+		this.#servers = next;
+		this.#save();
+	}
+
 	#save(): void {
 		try {
-			// The default is not stored, so a later change of the built-in server reaches everyone who never picked one.
-			const value: Record<string, string> = { locale: this.#locale };
+			// Defaults are not stored, so a later change of a built-in server reaches everyone who never picked one.
+			const value: Record<string, unknown> = { locale: this.#locale };
 			if (this.#serverUrl !== DEFAULT_SERVER) value.serverUrl = this.#serverUrl;
+			if (Object.keys(this.#servers).length) value.servers = this.#servers;
+			if (this.#coin !== 'grs') value.coin = this.#coin;
 			globalThis.localStorage?.setItem(KEY, JSON.stringify(value));
 		} catch {
 			// in-memory only

@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { i18n } from '#lib/i18n.svelte.js';
 	import { keypadPress } from '#lib/components/modals/sendForm.js';
+	import type { Chain } from '#lib/chains.js';
 
-	let { value = $bindable(''), onpress }: { value?: string; onpress?: () => void } = $props();
+	let { chain, value = $bindable(''), onpress }: { chain: Chain; value?: string; onpress?: () => void } = $props();
 
 	const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'] as const;
 </script>
@@ -15,7 +16,7 @@
 			class="num min-h-12 rounded-lg text-[1.75rem] font-medium touch-manipulation transition-[background-color,transform] duration-100 select-none max-[600px]:min-h-11 [@media(min-height:760px)]:min-h-14 active:scale-95 active:bg-accent-soft"
 			aria-label={key === 'back' ? i18n.t('common.delete') : undefined}
 			onclick={() => {
-				value = keypadPress(value, key);
+				value = keypadPress(chain, value, key);
 				onpress?.();
 			}}
 		>

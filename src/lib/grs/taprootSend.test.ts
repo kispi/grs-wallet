@@ -1,5 +1,11 @@
+import { CHAINS } from '../chains.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { accountXpub, deriveOutput, mnemonicToSeed } from './keys.js';
+import { accountXpub as accountXpubOn, deriveOutput as deriveOutputOn, type AccountKind, mnemonicToSeed } from './keys.js';
+
+const GRS = CHAINS.grs;
+const accountXpub = (seed: Uint8Array, kind: AccountKind) => accountXpubOn(GRS, seed, kind);
+const deriveOutput = (xpub: string | undefined, kind: AccountKind, branch: 0 | 1, index: number) =>
+	deriveOutputOn(GRS, xpub!, kind, branch, index);
 
 const seed = mnemonicToSeed('abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about');
 const TR = deriveOutput(accountXpub(seed, 'p2tr'), 'p2tr', 0, 0).address;
@@ -9,7 +15,21 @@ const WPKH = deriveOutput(accountXpub(seed, 'p2wpkh'), 'p2wpkh', 0, 0).address;
 async function load(value: boolean) {
 	vi.resetModules();
 	vi.doMock('./params.js', async (orig) => ({ ...(await orig<typeof import('./params.js')>()), TAPROOT_SEND: value }));
-	const [uri, send] = await Promise.all([import('./uri.js'), import('../wallet/send.js')]);
+	// chains.js too: the chain object takes TAPROOT_SEND from the (mocked) params when it is loaded.
+	const [uriModule, sendModule, { CHAINS: chains }] = await Promise.all([
+		import('./uri.js'),
+		import('../wallet/send.js'),
+		import('../chains.js')
+	]);
+	const uri = {
+		parsePaymentText: (text: string) => uriModule.parsePaymentText(chains.grs, text),
+		buildShareLink: (origin: string, address: string, amount?: bigint) =>
+			uriModule.buildShareLink(chains.grs, origin, address, amount)
+	};
+	const send = {
+		buildDraft: (args: Omit<Parameters<typeof sendModule.buildDraft>[0], 'chain'>) =>
+			sendModule.buildDraft({ chain: chains.grs, ...args })
+	};
 	return { uri, send };
 }
 

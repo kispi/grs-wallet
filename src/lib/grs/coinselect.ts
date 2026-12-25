@@ -1,3 +1,4 @@
+import type { Chain } from '../chains.js';
 import type { AccountKind } from './keys.js';
 import type { TxOut } from './tx.js';
 
@@ -11,8 +12,6 @@ export interface Utxo {
 	index: number;
 	height: number;
 }
-
-export const DUST = 546n;
 
 export type SendErrorCode =
 	| 'send.insufficient'
@@ -38,17 +37,18 @@ const TX_OVERHEAD = 11;
 const outputVsize = (script: Uint8Array): number => 9 + script.length;
 
 export function selectCoins(args: {
+	chain: Chain;
 	utxos: Utxo[];
 	destination: Uint8Array;
 	amount: bigint | 'max';
 	feeRate: number;
 	changeScript: Uint8Array;
 }): { inputs: Utxo[]; outputs: TxOut[]; fee: bigint } {
-	const { utxos, destination, amount, feeRate, changeScript } = args;
+	const { chain, utxos, destination, amount, feeRate, changeScript } = args;
 	if (!Number.isFinite(feeRate) || feeRate < 0) throw new SendError('send.feeRate');
 	if (amount !== 'max') {
 		if (amount <= 0n) throw new SendError('send.amount');
-		if (amount < DUST) throw new SendError('send.dust');
+		if (amount < chain.dust) throw new SendError('send.dust');
 	}
 
 	// Integer math: the rate is taken in milli-sat/vB so 1.1 * 100 is exactly 110, not 110.00000000000001.
@@ -62,7 +62,7 @@ export function selectCoins(args: {
 		const total = sorted.reduce((s, u) => s + u.value, 0n);
 		const fee = feeFor(baseVsize(sorted));
 		const value = total - fee;
-		if (sorted.length === 0 || value < DUST) throw new SendError('send.insufficient');
+		if (sorted.length === 0 || value < chain.dust) throw new SendError('send.insufficient');
 		return { inputs: sorted, outputs: [{ value, script: destination }], fee };
 	}
 
@@ -77,7 +77,7 @@ export function selectCoins(args: {
 		const feeWithChange = feeFor(base + outputVsize(changeScript));
 		const change = total - amount - feeWithChange;
 		const payment = { value: amount, script: destination };
-		if (change >= DUST) {
+		if (change >= chain.dust) {
 			return { inputs, outputs: [payment, { value: change, script: changeScript }], fee: feeWithChange };
 		}
 		// Change would be dust (or negative): drop it and let the miner have the remainder.

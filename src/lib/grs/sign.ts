@@ -2,6 +2,7 @@ import { schnorr, secp256k1 } from '@noble/curves/secp256k1.js';
 import { bytesToNumberBE, numberToBytesBE } from '@noble/curves/utils.js';
 import { concatBytes } from '@noble/hashes/utils.js';
 import { p2pkhScript, p2wpkhScript } from './address.js';
+import type { Chain } from '../chains.js';
 import { hash160, sha256, taggedHash } from './hash.js';
 import { taprootTweak, type AccountKind } from './keys.js';
 import { serializeTx, TxError, type Tx, type TxOut } from './tx.js';
@@ -34,37 +35,37 @@ function assertIndex(tx: Tx, index: number): void {
 	if (!Number.isInteger(index) || index < 0 || index >= tx.ins.length) throw new TxError('input index out of range');
 }
 
-/** Legacy SIGHASH_ALL digest. Groestlcoin uses a single SHA-256 here. */
-export function sighashLegacy(tx: Tx, index: number, scriptCode: Uint8Array): Uint8Array {
+/** Legacy SIGHASH_ALL digest: `chain.txHash`, a single SHA-256 on Groestlcoin and a double one elsewhere. */
+export function sighashLegacy(chain: Chain, tx: Tx, index: number, scriptCode: Uint8Array): Uint8Array {
 	assertIndex(tx, index);
 	const copy: Tx = {
 		...tx,
 		ins: tx.ins.map((i, n) => ({ ...i, scriptSig: n === index ? scriptCode : new Uint8Array(0), witness: [] }))
 	};
-	return sha256(concatBytes(serializeTx(copy, false), u32le(SIGHASH_ALL)));
+	return chain.txHash(concatBytes(serializeTx(copy, false), u32le(SIGHASH_ALL)));
 }
 
-/** BIP143 SIGHASH_ALL digest; every hash in it is a single SHA-256 on Groestlcoin. */
-export function sighashWitnessV0(tx: Tx, index: number, scriptCode: Uint8Array, value: bigint): Uint8Array {
+/** BIP143 SIGHASH_ALL digest; the final hash and the three inner ones are all `chain.txHash`. */
+export function sighashWitnessV0(chain: Chain, tx: Tx, index: number, scriptCode: Uint8Array, value: bigint): Uint8Array {
 	assertIndex(tx, index);
 	const input = tx.ins[index];
-	return sha256(
+	return chain.txHash(
 		concatBytes(
 			u32le(tx.version),
-			sha256(concatBytes(...tx.ins.map(outpoint))),
-			sha256(concatBytes(...tx.ins.map((i) => u32le(i.sequence)))),
+			chain.txHash(concatBytes(...tx.ins.map(outpoint))),
+			chain.txHash(concatBytes(...tx.ins.map((i) => u32le(i.sequence)))),
 			outpoint(input),
 			varBytes(scriptCode),
 			u64le(value),
 			u32le(input.sequence),
-			sha256(concatBytes(...tx.outs.map(serializeOut))),
+			chain.txHash(concatBytes(...tx.outs.map(serializeOut))),
 			u32le(tx.locktime),
 			u32le(SIGHASH_ALL)
 		)
 	);
 }
 
-/** BIP341 key-path digest, SIGHASH_DEFAULT, no annex. Tagged hashes are unchanged from Bitcoin. */
+/** BIP341 key-path digest, SIGHASH_DEFAULT, no annex. Single SHA-256 inside and the same tagged hash on every chain. */
 export function sighashTaproot(tx: Tx, index: number, prevouts: Prevout[]): Uint8Array {
 	assertIndex(tx, index);
 	if (prevouts.length !== tx.ins.length) throw new TxError('prevouts must cover every input');
@@ -98,6 +99,7 @@ const wpkhScriptCode = (pubkey: Uint8Array): Uint8Array => p2pkhScript(pubkey);
 
 /** Fills `scriptSig` and `witness` of `tx.ins[index]`. `privateKey` is the untweaked key (see derivePrivateKey). */
 export function signInput(
+	chain: Chain,
 	tx: Tx,
 	index: number,
 	kind: AccountKind,
@@ -105,21 +107,22 @@ export function signInput(
 	prevouts: Prevout[]
 ): void {
 	assertIndex(tx, index);
+	if (!chain.accountKinds.includes(kind)) throw new TxError('input kind does not exist on this chain');
 	const prevout = prevouts[index];
 	if (!prevout) throw new TxError('missing prevout');
 	const input = tx.ins[index];
 	const pubkey = secp256k1.getPublicKey(privateKey, true);
 
 	if (kind === 'p2pkh') {
-		const sig = ecdsaSign(sighashLegacy(tx, index, prevout.script), privateKey);
+		const sig = ecdsaSign(sighashLegacy(chain, tx, index, prevout.script), privateKey);
 		input.scriptSig = concatBytes(push(sig), push(pubkey));
 		input.witness = [];
 	} else if (kind === 'p2wpkh') {
-		const sig = ecdsaSign(sighashWitnessV0(tx, index, wpkhScriptCode(pubkey), prevout.value), privateKey);
+		const sig = ecdsaSign(sighashWitnessV0(chain, tx, index, wpkhScriptCode(pubkey), prevout.value), privateKey);
 		input.scriptSig = new Uint8Array(0);
 		input.witness = [sig, pubkey];
 	} else if (kind === 'p2sh-p2wpkh') {
-		const sig = ecdsaSign(sighashWitnessV0(tx, index, wpkhScriptCode(pubkey), prevout.value), privateKey);
+		const sig = ecdsaSign(sighashWitnessV0(chain, tx, index, wpkhScriptCode(pubkey), prevout.value), privateKey);
 		input.scriptSig = push(p2wpkhScript(pubkey));
 		input.witness = [sig, pubkey];
 	} else {
@@ -153,7 +156,7 @@ function checkEcdsa(sigWithType: Uint8Array, hash: Uint8Array, pubkey: Uint8Arra
 }
 
 /** Checks one input against its prevout script. Returns false for any malformed or non-matching spend. */
-export function verifyInput(tx: Tx, index: number, prevouts: Prevout[]): boolean {
+export function verifyInput(chain: Chain, tx: Tx, index: number, prevouts: Prevout[]): boolean {
 	assertIndex(tx, index);
 	const prevout = prevouts[index];
 	if (!prevout) return false;
@@ -170,8 +173,10 @@ export function verifyInput(tx: Tx, index: number, prevouts: Prevout[]): boolean
 			const k = s && readPush(input.scriptSig, s.next);
 			if (!s || !k || k.next !== input.scriptSig.length || input.witness.length) return false;
 			if (!eq(hash160(k.data), script.slice(3, 23))) return false;
-			return checkEcdsa(s.data, sighashLegacy(tx, index, script), k.data);
+			return checkEcdsa(s.data, sighashLegacy(chain, tx, index, script), k.data);
 		}
+		// Without segwit, a witness-shaped output is not something a signature can be checked against.
+		if (chain.hrp === null) return false;
 		if (isP2wpkh || isP2sh) {
 			let program = script;
 			if (isP2sh) {
@@ -184,7 +189,7 @@ export function verifyInput(tx: Tx, index: number, prevouts: Prevout[]): boolean
 			if (input.witness.length !== 2) return false;
 			const [sig, pubkey] = input.witness;
 			if (!eq(hash160(pubkey), program.slice(2))) return false;
-			return checkEcdsa(sig, sighashWitnessV0(tx, index, wpkhScriptCode(pubkey), value), pubkey);
+			return checkEcdsa(sig, sighashWitnessV0(chain, tx, index, wpkhScriptCode(pubkey), value), pubkey);
 		}
 		if (isP2tr) {
 			if (input.scriptSig.length || input.witness.length !== 1 || input.witness[0].length !== 64) return false;

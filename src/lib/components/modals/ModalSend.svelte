@@ -8,6 +8,7 @@
 	import { modal } from '#lib/modal.svelte.js';
 	import { toast } from '#lib/toast.svelte.js';
 	import type { Payment } from '#lib/payLink.js';
+	import type { ChainId } from '#lib/chains.js';
 	import type { Draft } from '#lib/wallet/send.js';
 	import { wallet } from '#lib/wallet/wallet.svelte.js';
 	import Button from '#lib/components/ui/Button.svelte';
@@ -34,6 +35,10 @@
 		close,
 		setLocked
 	}: { initial?: Payment; close: (value?: unknown) => void; setLocked: (locked: boolean) => void } = $props();
+
+	/** The coin this sheet pays in, fixed for as long as it is open. */
+	const chain = wallet.chain;
+	const coinMatches = (id: ChainId) => id === chain.id;
 
 	/** Shorter action buttons on short screens, so the whole amount step fits without scrolling. */
 	const SHORT = 'max-[760px]:min-h-12! max-[600px]:min-h-11!';
@@ -96,7 +101,7 @@
 		void tick().then(() => titleEl?.focus());
 	});
 
-	const form = $derived(validateSendForm({ addressText: address, amountText, isMax, feeRateText }));
+	const form = $derived(validateSendForm({ chain, addressText: address, amountText, isMax, feeRateText }));
 	const connected = $derived(wallet.connection === 'connected');
 	const syncing = $derived(isSyncing(wallet));
 	/** The first sync of this session failed while the connection is fine: say so and offer a retry. */
@@ -105,15 +110,20 @@
 	const canNext = $derived(draft !== null && connected && !preparing);
 	/** Zero or empty is just "not typed yet"; only a real but unusable number is an error. */
 	const amountError = $derived(form.errors.amount && /[1-9]/.test(amountText) ? i18n.error(form.errors.amount) : '');
-	const warnings = $derived(draft ? feeWarnings({ amount: draft.amount, fee: draft.fee, feeRate: form.feeRate }) : []);
+	const warnings = $derived(draft ? feeWarnings({ chain, amount: draft.amount, fee: draft.fee, feeRate: form.feeRate }) : []);
 	/** What the amount line shows: grouped in threes for reading; `amountText` itself stays plain for parsing. */
 	const shownAmount = $derived(isMax ? (draft ? i18n.amount(draft.amount) : '…') : groupDigits(amountText || '0'));
 	const available = $derived(i18n.amount(wallet.snapshot?.confirmed ?? 0n));
 
+	// The selected coin can change under an open sheet (a payment link): close rather than carry on in another coin.
+	$effect(() => {
+		if (!coinMatches(wallet.chain.id) && !sending && sent === null) untrack(() => close());
+	});
+
 	function accept(text: string): boolean {
-		let parsed: Payment;
+		let parsed: { address: string; amount?: bigint };
 		try {
-			parsed = parsePaymentText(text);
+			parsed = parsePaymentText(chain, text);
 		} catch (e) {
 			recipientError = i18n.error(e);
 			return false;
@@ -154,7 +164,7 @@
 		if (!text) return;
 		untrack(() => {
 			try {
-				parsePaymentText(text);
+				parsePaymentText(chain, text);
 			} catch {
 				return;
 			}
@@ -193,7 +203,7 @@
 
 	function press(key: string) {
 		isMax = false;
-		amountText = keypadPress(amountText, key);
+		amountText = keypadPress(chain, amountText, key);
 		edited();
 	}
 
@@ -237,6 +247,10 @@
 	$effect(() => {
 		if (step !== 'amount') return;
 		const { destination, amount, feeRate, errors } = form;
+		if (!coinMatches(wallet.chain.id)) {
+			preparer.cancel();
+			return;
+		}
 		// A new connection state or snapshot (e.g. the first sync finishing) must prepare again.
 		void wallet.connection;
 		void wallet.snapshot;
@@ -326,12 +340,12 @@
 
 <div class="flex flex-col gap-1 [@media(min-height:601px)]:gap-1.5 [@media(min-height:700px)]:gap-3 [@media(min-height:760px)]:gap-4">
 	{#if sent}
-		{@const explorerUrl = explorerTxUrl(sent.txid)}
+		{@const explorerUrl = explorerTxUrl(chain, sent.txid)}
 		<div class="flex flex-col items-center gap-3 text-center" data-testid="sent">
 			<SentBurst />
 			<h2 data-modal-title bind:this={titleEl} tabindex="-1" class="animate-rise-in text-2xl font-bold tracking-tight outline-none" style="animation-delay: 0.45s">{i18n.t('send.done')}</h2>
 			<div class="fit-box animate-rise-in" style="animation-delay: 0.55s">
-				<p class="num fit-num font-medium [--fit-max:1.875rem] [text-shadow:var(--glow-text)]" style:--n={i18n.amount(sent.amount).length + 4} data-testid="sent-amount">{i18n.amount(sent.amount)} GRS</p>
+				<p class="num fit-num font-medium [--fit-max:1.875rem] [text-shadow:var(--glow-text)]" style:--n={i18n.amount(sent.amount).length + 4} data-testid="sent-amount">{i18n.amount(sent.amount)} {chain.ticker}</p>
 			</div>
 			<p class="animate-rise-in font-mono text-base text-muted" style="animation-delay: 0.65s" data-testid="sent-to">{shortAddress(sent.destination)}</p>
 		</div>
@@ -400,10 +414,10 @@
 			<div class="fit-box">
 				<p class="num fit-num text-center leading-none font-medium [@media(min-height:601px)]:leading-tight [--fit-max:1.5rem] [text-shadow:var(--glow-text)] [@media(min-height:601px)]:[--fit-max:1.875rem] [@media(min-height:701px)]:[--fit-max:2.25rem]" style:--n={shownAmount.length} data-testid="amount" aria-live="polite" aria-atomic="true">{shownAmount}</p>
 			</div>
-			<p class="text-sm font-bold tracking-wider text-accent [@media(min-height:601px)]:text-base [@media(min-height:701px)]:text-lg">GRS</p>
+			<p class="text-sm font-bold tracking-wider text-accent [@media(min-height:601px)]:text-base [@media(min-height:701px)]:text-lg">{chain.ticker}</p>
 			<p class="text-base text-muted max-[700px]:text-sm" role="status">
 				{#if draft}
-					{i18n.t('send.feeApprox', { fee: i18n.amount(draft.fee) })}
+					{i18n.t('send.feeApprox', { fee: i18n.amount(draft.fee), coin: chain.ticker })}
 				{:else if syncFailed}
 					{i18n.t('send.syncFailed')}
 					<button type="button" class="ml-1 inline-flex min-h-11 items-center rounded-lg px-3 font-semibold text-accent" onclick={retrySync}>{i18n.t('common.retry')}</button>
@@ -412,13 +426,13 @@
 				{:else if preparing}
 					{i18n.t('send.preparing')}
 				{:else}
-					{i18n.t('send.available', { amount: available })}
+					{i18n.t('send.available', { amount: available, coin: chain.ticker })}
 				{/if}
 			</p>
 			<p class="min-h-6 text-base text-danger max-[700px]:min-h-5 max-[700px]:text-sm max-[600px]:min-h-4" role="alert">{amountError || prepareError || notice}</p>
 		</div>
 
-		<Keypad bind:value={amountText} onpress={() => ((isMax = false), edited())} />
+		<Keypad {chain} bind:value={amountText} onpress={() => ((isMax = false), edited())} />
 
 		<div class="flex flex-col gap-2">
 			<div class="grid grid-cols-2 gap-2">
@@ -442,7 +456,7 @@
 						error={form.errors.feeRate ? i18n.error(form.errors.feeRate) : ''}
 						inputmode="numeric"
 						autocomplete="off"
-						placeholder="1"
+						placeholder={String(chain.fee.floor)}
 					/>
 				</div>
 			{/if}
@@ -468,16 +482,16 @@
 			<div class="flex flex-col gap-1">
 				<dt class="tx-label">{i18n.t('send.amount')}</dt>
 				<dd class="fit-box">
-					<span class="num fit-num block font-medium [--fit-max:1.875rem] [text-shadow:var(--glow-text)]" style:--n={i18n.amount(draft.amount).length + 4} data-testid="confirm-amount">{i18n.amount(draft.amount)} GRS</span>
+					<span class="num fit-num block font-medium [--fit-max:1.875rem] [text-shadow:var(--glow-text)]" style:--n={i18n.amount(draft.amount).length + 4} data-testid="confirm-amount">{i18n.amount(draft.amount)} {chain.ticker}</span>
 				</dd>
 			</div>
 			<div class="flex flex-wrap items-baseline justify-between gap-x-3">
 				<dt class="tx-label">{i18n.t('send.fee')}</dt>
-				<dd class="num text-lg" data-testid="fee">{i18n.amount(draft.fee)} GRS</dd>
+				<dd class="num text-lg" data-testid="fee">{i18n.amount(draft.fee)} {chain.ticker}</dd>
 			</div>
 			<div class="flex flex-wrap items-baseline justify-between gap-x-3 border-t border-line pt-3">
 				<dt class="tx-label">{i18n.t('send.total')}</dt>
-				<dd class="num text-lg font-semibold" data-testid="total">{i18n.amount(draft.total)} GRS</dd>
+				<dd class="num text-lg font-semibold" data-testid="total">{i18n.amount(draft.total)} {chain.ticker}</dd>
 			</div>
 		</dl>
 

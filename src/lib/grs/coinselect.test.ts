@@ -1,8 +1,27 @@
+import { CHAINS } from '../chains.js';
 import { describe, expect, it } from 'vitest';
-import { DUST, SendError, selectCoins, type Utxo } from './coinselect.js';
-import { ACCOUNT_KINDS, accountXpub, deriveOutput, derivePrivateKey, mnemonicToSeed, type AccountKind } from './keys.js';
-import { signInput } from './sign.js';
+import { SendError, selectCoins as selectCoinsOn, type Utxo } from './coinselect.js';
+import {
+	ACCOUNT_KINDS,
+	accountXpub as accountXpubOn,
+	deriveOutput as deriveOutputOn,
+	derivePrivateKey as derivePrivateKeyOn,
+	mnemonicToSeed,
+	type AccountKind
+} from './keys.js';
+import { signInput as signInputOn } from './sign.js';
 import { vsize, type Tx } from './tx.js';
+
+const GRS = CHAINS.grs;
+const accountXpub = (seed: Uint8Array, kind: AccountKind) => accountXpubOn(GRS, seed, kind);
+const deriveOutput = (xpub: string | undefined, kind: AccountKind, branch: 0 | 1, index: number) =>
+	deriveOutputOn(GRS, xpub!, kind, branch, index);
+const derivePrivateKey = (seed: Uint8Array, kind: AccountKind, branch: 0 | 1, index: number) =>
+	derivePrivateKeyOn(GRS, seed, kind, branch, index);
+const DUST = GRS.dust;
+const selectCoins = (args: Omit<Parameters<typeof selectCoinsOn>[0], 'chain'>) => selectCoinsOn({ chain: GRS, ...args });
+const signInput = (tx: Tx, i: number, kind: AccountKind, key: Uint8Array, prevouts: Parameters<typeof signInputOn>[5]) =>
+	signInputOn(GRS, tx, i, kind, key, prevouts);
 
 const seed = mnemonicToSeed('abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about');
 const out = (kind: AccountKind, index: number) => deriveOutput(accountXpub(seed, kind), kind, 0, index);
