@@ -471,7 +471,9 @@ describe('send', () => {
 	it('send on a wallet that is not loaded is backend.offline', async () => {
 		const w = await readyWallet();
 		const draft = await w.prepareSend({ destination: dest, amount: 40_000n, feeRate: 2 });
-		await expect(newWallet().send(draft, PASSWORD)).rejects.toMatchObject({ code: 'backend.offline' });
+		const unloaded = newWallet();
+		unloaded.selectChain('grs');
+		await expect(unloaded.send(draft, PASSWORD)).rejects.toMatchObject({ code: 'backend.offline' });
 	});
 
 	it('a wrong password never reaches the network', async () => {
