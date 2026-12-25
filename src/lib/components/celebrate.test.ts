@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { HistoryItem } from '#lib/wallet/discover.js';
 import { arrivedTotal, countUpValue, detectIncoming, easeOut, type SeenTxids } from './celebrate.js';
 
-const tx = (id: string, delta: bigint, height = 1): HistoryItem => ({ txid: id, height, time: null, delta });
+const tx = (id: string, delta: bigint, height = 1): HistoryItem => ({ txid: id, height, time: null, delta, outputs: [] });
 const A = tx('a'.repeat(64), 100n);
 const B = tx('b'.repeat(64), 250n);
 const C = tx('c'.repeat(64), 400n);

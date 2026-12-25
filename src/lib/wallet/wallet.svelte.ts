@@ -434,7 +434,11 @@ class Wallet {
 		if (this.#spent.size === 0) return snap;
 		const utxos = snap.utxos.filter((u) => !this.#spent.has(`${u.txid}:${u.vout}`));
 		const confirmed = utxos.reduce((n, u) => (u.height > 0 ? n + u.value : n), 0n);
-		return { ...snap, utxos, confirmed };
+		const history = snap.history.map((h) => ({
+			...h,
+			outputs: h.outputs.map((o) => (this.#spent.has(`${h.txid}:${o.vout}`) ? { ...o, held: false } : o))
+		}));
+		return { ...snap, utxos, history, confirmed };
 	}
 
 	/** Fetches the transaction behind every input and requires its output to match the draft's value and script. */

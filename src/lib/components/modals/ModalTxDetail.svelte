@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { i18n } from '#lib/i18n.svelte.js';
 	import { copyText } from '#lib/clipboard.js';
-	import { explorerTxUrl } from '#lib/explorer.js';
+	import { explorerAddressUrl, explorerTxUrl } from '#lib/explorer.js';
 	import { toast } from '#lib/toast.svelte.js';
-	import type { HistoryItem } from '#lib/wallet/discover.js';
+	import type { HistoryItem, HistoryOutput } from '#lib/wallet/discover.js';
 	import { rowView } from '#lib/components/historyRow.js';
 	import Button from '#lib/components/ui/Button.svelte';
 
@@ -12,11 +12,53 @@
 	const view = $derived(rowView(item));
 	const explorerUrl = $derived(explorerTxUrl(item.txid));
 
+	const sentTo = $derived(item.outputs.filter((o) => !o.own));
+	const mine = $derived(item.outputs.filter((o) => o.own));
+
+	async function copyAddress(address: string) {
+		if (await copyText(address)) toast.success(i18n.t('receive.addressCopied'));
+		else toast.error(i18n.t('common.copyFailed'));
+	}
+
 	async function copyId() {
 		if (await copyText(item.txid)) toast.success(i18n.t('tx.idCopied'));
 		else toast.error(i18n.t('common.copyFailed'));
 	}
 </script>
+
+{#snippet addresses(label: string, outputs: HistoryOutput[])}
+	<div class="flex flex-col gap-1">
+		<dt class="tx-label">{label}</dt>
+		{#each outputs as out, i (i)}
+			{@const url = out.address === null ? null : explorerAddressUrl(out.address)}
+			<dd class="flex items-stretch overflow-hidden rounded-2xl bg-card shadow-card" data-testid={out.own ? 'tx-own-address' : 'tx-sent-address'}>
+				<button
+					type="button"
+					class="flex min-w-0 flex-1 flex-col gap-1 p-4 text-left focus-visible:outline-offset-[-2px] active:bg-accent-soft"
+					disabled={out.address === null}
+					onclick={() => out.address !== null && copyAddress(out.address)}
+				>
+					<span class="font-mono text-sm break-all">{out.address ?? i18n.t('tx.noAddress')}</span>
+					<span class="flex flex-wrap gap-x-3 text-sm text-muted">
+						<span class="num">{i18n.amount(out.value)} GRS</span>
+						{#if out.own}<span class={out.held ? 'font-medium text-success' : ''}>{i18n.t(out.held ? 'tx.held' : 'tx.spent')}</span>{/if}
+					</span>
+				</button>
+				{#if url}
+					<a
+						href={url}
+						target="_blank"
+						rel="noopener noreferrer"
+						aria-label={i18n.t('tx.addressExplorer')}
+						class="inline-flex w-12 shrink-0 items-center justify-center text-accent focus-visible:outline-offset-[-2px] active:bg-accent-soft"
+					>
+						<svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" /></svg>
+					</a>
+				{/if}
+			</dd>
+		{/each}
+	</div>
+{/snippet}
 
 <div class="flex flex-col gap-5">
 	<h2 data-modal-title class="text-2xl font-bold tracking-tight">{i18n.t('tx.title')}</h2>
@@ -33,6 +75,8 @@
 				<dd class="text-base font-medium {view.direction === 'in' ? 'text-success' : 'text-accent'}">{view.direction === 'in' ? i18n.t('home.received') : i18n.t('home.sent')}</dd>
 			{/if}
 		</div>
+		{#if sentTo.length > 0}{@render addresses(i18n.t('tx.sentTo'), sentTo)}{/if}
+		{#if mine.length > 0}{@render addresses(i18n.t(sentTo.length > 0 ? 'tx.change' : 'tx.myAddress'), mine)}{/if}
 		<div class="flex flex-col gap-1">
 			<dt class="tx-label">{i18n.t('tx.status')}</dt>
 			<dd class="text-lg">
